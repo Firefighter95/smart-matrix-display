@@ -12,6 +12,7 @@ struct Event {
   std::string id, layout, source, type, json;
   uint8_t priority = 50;
   uint32_t durationMs = 20000, remainingMs = 20000, ttlAt = 0, startedAt = 0;
+  uint32_t sensorRevision = 0;
   bool hold = false, interruptible = true, resumeAllowed = true, resumed = false;
 };
 struct EventRecord {
@@ -28,6 +29,16 @@ public:
   const std::vector<EventRecord>& history() const { return history_; }
   uint32_t accepted() const { return accepted_; }
   uint32_t rejected() const { return rejected_; }
+  const Event* find(const std::string& id) const {
+    if (hasCurrent_ && current_.id == id) return &current_;
+    for (const auto& event : pending_) if (event.id == id) return &event;
+    return nullptr;
+  }
+  bool updateJson(const std::string& id, std::string json) {
+    if (hasCurrent_ && current_.id == id) { current_.json = std::move(json); ++current_.sensorRevision; return true; }
+    for (auto& event : pending_) if (event.id == id) { event.json = std::move(json); ++event.sensorRevision; return true; }
+    return false;
+  }
   bool contains(const std::string& id) const {
     if (hasCurrent_ && current_.id == id) return true;
     for (const auto& event : pending_) if (event.id == id) return true;

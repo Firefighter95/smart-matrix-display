@@ -76,6 +76,6 @@ def resolve_payload(spec, get_state, allowed):
         state = get_state(entity)
         if state and state.state not in ("unknown", "unavailable"):
             values[key] = state.state[:80]
-    if values:
+    if spec.get("bindings"):
         payload["sensors"] = values
     return payload

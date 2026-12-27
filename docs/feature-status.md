@@ -117,7 +117,7 @@ De controller-GPIO-defaults zijn inmiddels officieel geverifieerd tegen de Waves
   Zie [OTA](ota.md). De microfoontest stopt na maximaal dertig seconden.
 - Nog te valideren of ontwikkelen zijn stroomuitval tijdens flashwrites,
   volledig beveiligde provisioning, automatische rollback, profiel- en
-  regeluitvoering op het apparaat, doorlopende sensorupdates, uitgebreide fonts,
+  regeluitvoering op het apparaat, uitgebreide fonts,
   native Assist-transport, wake word en een duurtest op fysieke hardware.
 
 ## Audio en Assist via Home Assistant 1.6.2
@@ -129,3 +129,12 @@ De controller-GPIO-defaults zijn inmiddels officieel geverifieerd tegen de Waves
   gecontroleerd. De eigen HA-provider en hoorbare weergave zijn nog te testen.
 - De automatische HACS-installatie en de beschikbaarheid van nieuwe entiteiten
   op de eigen HA-server zijn niet uitgelezen. Firmware en portal zijn wel online.
+
+## Doorlopende sensorbindingen 1.6.3
+
+- Actieve en wachtende HA-layouts ontvangen wijzigingen van toegestane sensoren.
+  De integratie leest alleen de tekstwaarde en bundelt snelle wijzigingen.
+- Sensorupdates wijzigen de bestaande melding zonder herstart of verlenging.
+  Onbeschikbare sensoren activeren de vervangende tekst.
+- Oudere firmware blijft de waarde bij inschakelen gebruiken. De integratie
+  meldt zich af voor sensorwijzigingen wanneer de entiteit wordt verwijderd.

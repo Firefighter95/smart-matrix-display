@@ -160,6 +160,10 @@ class SmartMatrixApiClient:
         """Cancel one held or queued event without disturbing other notifications."""
         return await self._request("POST", "/api/v1/events/cancel", {"id": event_id})
 
+    async def async_update_layout_sensors(self, event_id: str, values: Mapping[str, str]) -> dict[str, Any]:
+        """Refresh only sensor values, preserving event timing and priority."""
+        return await self._request("POST", "/api/v1/events/sensors", {"id": event_id, "values": values})
+
     async def async_send_weather(self, payload: Mapping[str, Any]) -> dict[str, Any]:
         """Send a normalized Home Assistant weather snapshot."""
 

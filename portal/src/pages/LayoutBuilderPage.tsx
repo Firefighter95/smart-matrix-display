@@ -371,12 +371,12 @@ export function LayoutBuilderPage({
               <div className="form-grid">
                 {selected.type === "dynamic_text" && <>
                   <label className="field">
-                    <span>Home Assistant-sensor bij inschakelen</span>
+                    <span>Home Assistant-sensor</span>
                     <input placeholder="sensor.temperatuur" value={selected.dataSource?.entityId ?? ""}
                       onChange={({ target }) => updateElement(selected.id, { dataSource: target.value
                         ? { type: "home_assistant", entityId: target.value.trim(), path: "sensors." + selected.id, fallback: selected.dataSource?.fallback ?? "--" }
                         : { type: "event_payload", path: "message" } })} />
-                    <small>Sta deze sensor ook toe in de integratie. De waarde vervangt de tekst bij het inschakelen.</small>
+                    <small>Sta deze sensor ook toe in de integratie. Vanaf firmware 1.6.3 wordt de waarde ook tijdens de melding ververst.</small>
                   </label>
                   {selected.dataSource?.entityId && <label className="field">
                     <span>Als de sensor ontbreekt</span>

@@ -2,6 +2,7 @@
 
 #include <ArduinoJson.h>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 
 namespace {
@@ -20,6 +21,7 @@ void eventMetadata(JsonObject target, const matrix::Event& e) {
   target["source"] = e.source.c_str(); target["type"] = e.type.c_str();
   target["priority"] = e.priority; target["duration"] = e.durationMs / 1000;
   target["hold"] = e.hold;
+  target["sensorRevision"] = e.sensorRevision;
   target["payload"].to<JsonObject>();
   target["interruptible"] = e.interruptible; target["resumeAllowed"] = e.resumeAllowed;
   target["createdAt"] = e.startedAt ? eventTime(e.startedAt) : String("");
@@ -102,9 +104,29 @@ bool MessageScreen::cancel(const String& id) {
   std::lock_guard<std::mutex> lock(mutex_);
   return queue_.cancel(id.c_str(), millis());
 }
+bool MessageScreen::updateSensors(const String& id, JsonObjectConst values) {
+  if (!id.startsWith("ha-layout:") || id.length() > 128 || values.isNull() || values.size() > 64) return false;
+  for (JsonPairConst pair : values) {
+    if (strlen(pair.key().c_str()) > 64 || !pair.value().is<const char*>() ||
+        strlen(pair.value().as<const char*>()) > 320) return false;
+  }
+  std::lock_guard<std::mutex> lock(mutex_);
+  queue_.tick(millis());
+  const auto* event = queue_.find(id.c_str());
+  if (!event || event->source != "home_assistant" || event->type != "layout") return false;
+  JsonDocument document;
+  if (deserializeJson(document, event->json.c_str()) != DeserializationError::Ok) return false;
+  document["payload"]["sensors"] = values;
+  if (document.overflowed() || measureJson(document) > 8192) return false;
+  String updated;
+  serializeJson(document, updated);
+  if (updated.length() != measureJson(document)) return false;
+  return queue_.updateJson(id.c_str(), updated.c_str());
+}
 void MessageScreen::addStatus(JsonDocument& status) const {
   std::lock_guard<std::mutex> lock(mutex_);
   status["event_queue_version"] = 1;
+  status["live_sensor_updates"] = true;
   status["queue_length"] = queue_.pending().size();
   JsonArray ids = status["active_event_ids"].to<JsonArray>();
   if (const auto* current = queue_.current()) {

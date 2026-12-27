@@ -20,6 +20,7 @@ public:
   void clear();
   void skip();
   bool cancel(const String& id);
+  bool updateSensors(const String& id, JsonObjectConst values);
   bool showMessage(const String& json, String* result = nullptr);
   bool showEvent(const String& json, String* result = nullptr);
   bool active() const;

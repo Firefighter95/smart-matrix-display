@@ -1,8 +1,10 @@
 {
   "name": "smart-matrix-display",
   "private": true,
-  "version": "1.4.0",
-  "workspaces": ["portal"],
+  "version": "1.6.3",
+  "workspaces": [
+    "portal"
+  ],
   "scripts": {
     "dev": "npm --workspace portal run dev --",
     "portal:dev": "npm --workspace portal run dev --",

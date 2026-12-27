@@ -429,9 +429,20 @@ void ApiServer::begin() {
     ++apiRequests_;
     request->send(200, "application/json", message_.historyJson());
   });
+  server_.on(AsyncURIMatcher::exact("/api/v1/events/sensors"), HTTP_POST, [this](AsyncWebServerRequest* request) {
+    ++apiRequests_;
+    JsonDocument document;
+    if (!parseJsonBody(request, document) || !document["id"].is<const char*>() || !document["values"].is<JsonObjectConst>()) {
+      ++apiErrors_;
+      request->send(400, "application/json", R"({"ok":false,"error":{"code":"INVALID_SENSORS","message":"id en values zijn verplicht."}})");
+      return;
+    }
+    const bool updated = message_.updateSensors(document["id"].as<String>(), document["values"].as<JsonObjectConst>());
+    request->send(200, "application/json", updated ? R"({"ok":true,"updated":true})" : R"({"ok":true,"updated":false})");
+  }, nullptr, collectJsonBody);
   server_.on(AsyncURIMatcher::exact("/api/v1/capabilities"), HTTP_GET, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
-    request->send(200, "application/json", "{\"eventQueue\":1,\"cancelEvent\":true,\"heldEvents\":true,\"temporaryPreview\":true}");
+    request->send(200, "application/json", "{\"eventQueue\":1,\"cancelEvent\":true,\"heldEvents\":true,\"temporaryPreview\":true,\"liveSensorUpdates\":true}");
   });
   server_.on(AsyncURIMatcher::exact("/api/v1/diagnostics"), HTTP_GET, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;

@@ -1,41 +1,61 @@
 # Software-architectuur
 
-Smart Matrix gebruikt vier kernobjecten:
+Home Assistant, het webportal en externe automatiseringen benaderen de
+versiegebonden `/api/v1`-routes van het display. Bestaande P2000-acties blijven
+via de Home Assistant-integratie werken. Er is geen zelfstandige P2000-feed
+op het apparaat.
 
-```text
-Portal / Home Assistant / API / P2000
-              |
-              v
-           Event
-              |
-         Rule Engine
-              |
-       Priority Queue
-              |
-           Profile
-              |
-           Layout
-              |
-        Matrix Renderer
-              |
-          128x64 Frame
-              |
-       Display Output HAL
-          /           \
-  MockDisplay     Hub75Display
-```
+## Meldingen op de firmware
 
-De browser gebruikt `LayoutModel`, `DisplayEvent`, `DisplayRule` en `DisplayProfile` uit `shared/schemas/models.ts`. De mock device gebruikt dezelfde modellen in `portal/src/engine/`. De fysieke firmware heeft inmiddels een `IDisplayOutput`-grens; de uiteindelijke layout-runtime kan daardoor worden toegevoegd zonder API- of Event Engine-code aan de HUB75-library te koppelen.
+`MessageScreen` valideert en bewaart de meldingsinhoud. De pure C++ `EventQueue`
+beheert de prioriteit, acht wachtenden, onderbreken, resterende duur, TTL en
+vasthouden tot uitschakelen. Hij bewaart veertig metadataregels voor diagnose.
+Berichtinhoud en sensorwaarden komen niet in de historie terecht.
 
-## Softwaregrenzen
+`LayoutRenderer` tekent de opgeslagen layout of een tijdelijke preview via
+`IDisplayOutput` naar het HUB75-paneel. De klok en weerklok gebruiken dezelfde
+renderer. De Waveshare GPIO-mapping en het 128×64-paneelprofiel staan in
+`hardware_config.h`. De productieconfiguratie gebruikt de eerder op het paneel
+gevalideerde mapping.
 
-- `DeviceApi` is de enige portalgrens naar een device.
-- `MockDeviceApi` simuleert uptime, status, configuratie, events, queue, history en persistence.
-- `Esp32DeviceApi` gebruikt dezelfde methoden en versioned `/api/v1/`-routes.
-- `EventEngine` is hardware-onafhankelijk en beheert priority, queue, expiration, interruption en resume.
-- `MatrixPreview` blijft één gedeelde previewcomponent.
-- `IDisplayOutput` is de firmwaregrens tussen frames/draw commands en HUB75.
+## Home Assistant
 
-## Hardwarestatus
+Iedere opgeslagen HA-meldingslayout kan een schakelaar krijgen. De firmware
+houdt de actieve en wachtende event-ID's bij, zodat de schakelaar zijn toestand
+uit het apparaat leest. De standaard notify-entiteit gebruikt dezelfde route
+als de bestaande berichtactie. Unieke ID's van bestaande entiteiten blijven
+behouden.
 
-De Waveshare-profielwaarden staan centraal in `firmware/include/hardware_config.h`, maar hebben de identifier `UNCONFIRMED_WAVESHARE_DEFAULT`. Alleen de laatste outputlaag en paneelspecifieke timing/scanmapping zijn daarom nog `BLOCKED_HARDWARE`.
+Sensorbindingen lezen alleen expliciet toegestane sensor- en binary_sensor-
+entiteiten. Firmware 1.6.3 kan hun waarden in een bestaande melding vervangen.
+Duur, prioriteit en wachtrijpositie blijven daarbij gelijk. De integratie
+bundelt snelle wijzigingen en meldt zijn callbacks af bij het verwijderen
+van de entiteit.
+
+De audiofase converteert korte MP3/WAV-fragmenten op de HA-server. Het display
+haalt het WAV-resultaat eenmalig op van een tijdelijk lokaal adres. De
+Assist-blueprint gebruikt de bestaande spraakassistent en notify-entiteit.
+Native microfoontransport naar een Assist-pipeline blijft een volgende fase.
+
+## Portal en simulator
+
+`DeviceApi` vormt de grens tussen de React-interface en het apparaat. De
+simulator gebruikt de TypeScript-modellen uit `shared/schemas/models.ts`.
+C++- en TypeScript-tests controleren dezelfde belangrijke wachtrijscenario's.
+De volledige regel- en profieluitvoering bestaat momenteel alleen in de
+simulator. De firmware bewaart die configuratie, maar voert nog niet alle
+acties uit. Ook uitgebreide fonts en volledige pixelpariteit zijn nog werk.
+
+## Opslag en updates
+
+Gewijzigde layouts krijgen een inactief NVS-slot. De basisconfiguratie met de
+slotkeuze wordt als laatste opgeslagen. Een mislukte write houdt de oude
+configuratie actief. Er zijn tests voor oude opslag, volle opslag, wijzigen,
+herstart en herstel. Een echte stroomonderbreking tijdens een flashwrite is
+niet gesimuleerd op het fysieke display.
+
+HTTP-OTA controleert een lokaal ingestelde sleutel en de exacte bestandsgrootte.
+De app wisselt tussen twee partities. Het LittleFS-image heeft één partitie.
+De uploader bewaart de configuratie, controleert het apparaat-ID en vergelijkt
+na de herstart de configuratie en portalbestanden. Zie [OTA](ota.md) voor de
+procedure en de resterende beperkingen van netwerkbeveiliging en rollback.

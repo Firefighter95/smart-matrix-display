@@ -31,6 +31,7 @@ async def run(base):
         from custom_components.smart_matrix_display import api
 
         calls = []
+        active = []
 
         async def simulated(self, method, path, payload=None):
             if path.endswith("/config"):
@@ -40,6 +41,15 @@ async def run(base):
                             "id": "doorbell",
                             "name": "Deurbel",
                             "category": "home_assistant",
+                            "elements": [
+                                {
+                                    "id": "reading",
+                                    "dataSource": {
+                                        "type": "home_assistant",
+                                        "entityId": "sensor.matrix_test",
+                                    },
+                                }
+                            ],
                         }
                     ]
                 }
@@ -48,15 +58,26 @@ async def run(base):
                     "online": True,
                     "device_id": "test",
                     "event_queue_version": 1,
-                    "active_event_ids": [],
+                    "active_event_ids": list(active),
+                    "live_sensor_updates": True,
                 }
             if method == "POST":
                 calls.append((path, payload))
+                if path == "/api/v1/layouts/show":
+                    active.append(payload["id"])
+                if path == "/api/v1/events/cancel" and payload["id"] in active:
+                    active.remove(payload["id"])
+                if path == "/api/v1/events/sensors":
+                    return {"updated": payload["id"] in active}
             return {}
 
         api.SmartMatrixApiClient._request = simulated
         entry = config_entries.ConfigEntry(
-            data={"host": "localhost", "port": 80},
+            data={
+                "host": "localhost",
+                "port": 80,
+                "layout_sensors": ["sensor.matrix_test"],
+            },
             discovery_keys=MappingProxyType({}),
             domain="smart_matrix_display",
             version=1,
@@ -112,7 +133,33 @@ async def run(base):
             "/api/v1/events/cancel",
         ]
         print("notify.send_message, switch.turn_on and switch.turn_off OK")
+        await hass.services.async_call(
+            "switch", "turn_on", {}, target={"entity_id": switch}, blocking=True
+        )
+        hass.states.async_set("sensor.matrix_test", "21.5")
+        await hass.async_block_till_done()
+        assert calls[-1] == (
+            "/api/v1/events/sensors",
+            {"id": "ha-layout:doorbell", "values": {"reading": "21.5"}},
+        )
+        hass.states.async_set("sensor.matrix_test", "unavailable")
+        await hass.async_block_till_done()
+        assert calls[-1] == (
+            "/api/v1/events/sensors",
+            {"id": "ha-layout:doorbell", "values": {}},
+        )
+        await hass.services.async_call(
+            "switch", "turn_off", {}, target={"entity_id": switch}, blocking=True
+        )
+        count = len(calls)
+        hass.states.async_set("sensor.matrix_test", "22.0")
+        await hass.async_block_till_done()
+        assert len(calls) == count
         await hass.config_entries.async_unload(entry.entry_id)
+        hass.states.async_set("sensor.matrix_test", "23.0")
+        await hass.async_block_till_done()
+        assert len(calls) == count
+        print("Live sensor subscription, unavailable fallback and unload OK")
     finally:
         await hass.async_stop(force=True)
 

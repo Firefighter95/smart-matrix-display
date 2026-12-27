@@ -197,3 +197,24 @@ Preview-events (source portal, type layout_preview) mogen het tijdelijke
 layoutobject via previewLayout meesturen zonder NVS te wijzigen.
 Geaccepteerde response bevat disposition DISPLAYED, QUEUED of DUPLICATE.
 Eventqueues worden niet gebruikt als primaire alarmvoorziening.
+
+## Doorlopende sensorwaarden vanaf firmware 1.6.3
+
+`GET /api/v1/status` meldt `live_sensor_updates` wanneer sensorwaarden tijdens
+een melding ververst kunnen worden. Gebruik `POST /api/v1/events/sensors`
+met een bestaand `ha-layout:`-event-ID en een `values`-object. De waarden zijn
+strings. De integratie begrenst ze op 80 Unicode-tekens en de firmware op
+320 bytes per waarde. Een leeg object activeert de vervangende tekst. De firmware accepteert alleen opgeslagen HA-layoutevents en begrenst
+het aantal velden en de totale berichtgrootte.
+
+```json
+{"id":"ha-layout:energy","values":{"temperature":"21.5"}}
+```
+
+De response bevat `updated`. Een verlopen, geannuleerd of onbekend event geeft
+`false` en wordt niet opnieuw gestart. Alleen `payload.sensors` verandert.
+Prioriteit, looptijd, TTL en wachtrijpositie blijven gelijk. De status bevat
+`sensorRevision` voor controle van een wijziging, zonder de sensorwaarden in
+status of historie te publiceren. Het endpoint gebruikt dezelfde vertrouwde
+LAN-verbinding als de overige meldings-API. Voor volledige API-authenticatie
+is verdere ontwikkeling nodig.

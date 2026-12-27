@@ -47,5 +47,24 @@ int main() {
     q.clear(500010+i);
   }
   assert(q.history().size()==EventQueue::MAX_HISTORY);
+  q.clear(501000);
+  q.receive(make("sensor",60,501000,1000),501000);
+  const auto count = q.accepted();
+  const auto records = q.history().size();
+  assert(q.updateJson("sensor", "first"));
+  assert(q.current()->json == "first" && q.current()->startedAt == 501000);
+  assert(q.current()->sensorRevision == 1);
+  q.receive(make("urgent",90,501200,500),501200);
+  assert(q.updateJson("sensor", "updated while queued"));
+  assert(q.find("sensor")->remainingMs == 800);
+  assert(q.find("sensor")->priority == 60);
+  assert(q.find("sensor")->sensorRevision == 2);
+  assert(q.accepted() == count + 1);
+  q.tick(501700);
+  assert(q.current()->id == "sensor" && q.current()->json == "updated while queued");
+  q.tick(502499); assert(q.current());
+  q.tick(502500); assert(!q.current());
+  assert(!q.updateJson("sensor", "expired"));
+  assert(q.accepted() == count + 1 && q.history().size() == records);
   std::cout << "Event queue tests passed\n";
 }

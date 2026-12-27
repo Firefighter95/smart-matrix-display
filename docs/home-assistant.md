@@ -256,9 +256,12 @@ Open de integratie en kies opnieuw configureren. Geef onder toegestane sensoren
 per display aan welke sensor- en binary_sensor-entiteiten mogen worden gelezen.
 Vul in de layoutbuilder bij een dynamisch tekstvak dezelfde entiteits-ID in,
 bijvoorbeeld `sensor.temperatuur`. Schakel de layout in als HA-schakelaar en sla op.
-De integratie leest bij inschakelen de tekstwaarde zonder attributen. Bij een
-ontbrekende, niet-toegestane of onbeschikbare sensor verschijnt de ingestelde
-vervangende tekst. Een vastgehouden melding behoudt deze momentopname.
+De integratie leest de tekstwaarde zonder attributen. Bij een ontbrekende,
+niet-toegestane of onbeschikbare sensor verschijnt de ingestelde vervangende tekst.
+Vanaf firmware en integratie 1.6.3 ververst een sensorwijziging ook een actieve
+of wachtende layout. De duur en prioriteit blijven gelijk. Snelle wijzigingen
+worden per layout gebundeld met maximaal twee verzendingen per seconde.
+Op oudere firmware blijft de waarde een momentopname bij het inschakelen.
 
 ### Audio en Assist vanaf integratie 1.6.2
 

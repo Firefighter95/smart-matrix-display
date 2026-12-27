@@ -127,6 +127,7 @@ export interface DisplayEvent {
   profileId?: ProfileId;
   payload: Record<string, unknown>;
   hold?: boolean;
+  sensorRevision?: number;
   previewLayout?: LayoutModel;
 }
 
