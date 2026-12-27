@@ -38,8 +38,12 @@ int main(int argc, char** argv) {
   }
   failKey.clear();
   assert(app.saveLayout(add));
+  store["b0"] = "orphan";
+  store["b31"] = "orphan";
   ConfigManager reboot;
   reboot.begin();
+  assert(reboot.collectedLayoutKeys() == 2);
+  assert(!store.count("b0") && !store.count("b31"));
   assert(reboot.json()==app.json());
   assert(reboot.saveLayout(R"({"id":"fixture","name":"Edited","elements":[]})"));
   ConfigManager replaced;

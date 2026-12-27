@@ -474,6 +474,7 @@ void ApiServer::begin() {
       doc["nvsTotalEntries"] = storage.total_entries;
     }
     doc["storageError"] = config_.lastStorageError();
+    doc["nvsLayoutKeysCollected"] = config_.collectedLayoutKeys();
     doc["wifiRssi"] = wifi_.rssi();
     doc["apiRequests"] = apiRequests_.load();
     doc["errors"] = apiErrors_.load();

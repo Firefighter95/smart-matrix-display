@@ -10,6 +10,6 @@ class Preferences {
   uint8_t getUChar(const char* key,uint8_t fallback) {return store.count(key) ? std::stoi(store[key]) : fallback;}
   void putUChar(const char* key,uint8_t value) {store[key]=std::to_string(value);}
   void putString(const char* key,const String& value) {store[key]=value;}
-  void remove(const char* key) {store.erase(key);}
+  bool remove(const char* key) {return store.erase(key) != 0;}
   bool isKey(const char* key) {return store.count(key);}
 };

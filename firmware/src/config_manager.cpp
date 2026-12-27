@@ -76,6 +76,18 @@ void ConfigManager::begin() {
       storageMigration = true;
     }
   }
+  // A verified committed map is authoritative. Interrupted saves and older
+  // versions can leave inactive layout slots occupying scarce NVS pages.
+  if (committed && storageHealthy_ && slots_.length() <= 32) {
+    for (size_t index = 0; index < 32; ++index) {
+      for (const char bank : {'l', 'b'}) {
+        if (index < slots_.length() && slots_[index] == bank) continue;
+        const String key = String(bank) + index;
+        if (preferences_.isKey(key.c_str()) && preferences_.remove(key.c_str())) ++collectedLayoutKeys_;
+      }
+    }
+    if (preferences_.isKey("layouts") && preferences_.remove("layouts")) ++collectedLayoutKeys_;
+  }
   // Older production builds could persist a partial top-level config when a
   // portal update arrived before the full schema was present. Restore missing
   // objects from the current defaults without overwriting user values.
@@ -166,6 +178,7 @@ bool ConfigManager::saveLayout(const String& json) {
 }
 
 String ConfigManager::lastStorageError() const { std::lock_guard<std::mutex> lock(mutex_); return lastStorageError_; }
+uint16_t ConfigManager::collectedLayoutKeys() const { std::lock_guard<std::mutex> lock(mutex_); return collectedLayoutKeys_; }
 
 bool ConfigManager::persistDocument(JsonDocument& document) {
   JsonArrayConst layouts = document["layouts"].as<JsonArrayConst>();
