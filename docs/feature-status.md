@@ -108,7 +108,7 @@ De controller-GPIO-defaults zijn inmiddels officieel geverifieerd tegen de Waves
 
 - De firmware bewaart maximaal acht wachtenden en veertig historieregels.
   De portal simuleert vasthouden, TTL, onderbreken en hervatten met resterende tijd.
-- HACS 1.6.0 biedt schakelaars, optionele sensormomentopnamen en notify per display.
+- HACS 1.6.1 biedt schakelaars, optionele sensormomentopnamen en notify per display.
 - De builder ondersteunt een tijdelijke preview, pictogrammen, knipperen en lagen.
 - Gewijzigde layouts krijgen een inactief NVS-slot. Het opslaan van de
   basisconfiguratie met de slotkeuze is de laatste stap. De grens is 32 layouts

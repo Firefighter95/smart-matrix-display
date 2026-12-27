@@ -46,7 +46,7 @@ ApiServer::ApiServer(ConfigManager& config, AudioManager& audio, DisplayManager&
 
 void ApiServer::begin() {
 
-  server_.on("/api/v1/status", HTTP_GET, [this](AsyncWebServerRequest* request) {
+  server_.on(AsyncURIMatcher::exact("/api/v1/status"), HTTP_GET, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     String body = status_.json(wifi_.networkReady(), wifi_.rssi(), time_.synced(), display_.mode() != DisplayMode::OFF, display_.modeName(), wifi_.ip(), wifi_.hostname(), display_.brightness(), weather_.snapshotJson());
     JsonDocument response;
@@ -60,11 +60,11 @@ void ApiServer::begin() {
     serializeJson(response, body);
     request->send(200, "application/json", body);
   });
-  server_.on("/api/v1/audio", HTTP_GET, [this](AsyncWebServerRequest* request) {
+  server_.on(AsyncURIMatcher::exact("/api/v1/audio"), HTTP_GET, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     request->send(200, "application/json", audio_.json());
   });
-  server_.on("/api/v1/audio/assist/start", HTTP_POST, [this](AsyncWebServerRequest* request) {
+  server_.on(AsyncURIMatcher::exact("/api/v1/audio/assist/start"), HTTP_POST, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     if (!audio_.startAssist()) {
       ++apiErrors_; request->send(503, "application/json", "{\"ok\":false,\"error\":{\"code\":\"AUDIO_NOT_READY\",\"message\":\"Microfooncapture is niet beschikbaar.\"}}");
@@ -72,12 +72,12 @@ void ApiServer::begin() {
     }
     request->send(202, "application/json", "{\"ok\":true,\"state\":\"LISTENING\",\"mode\":\"hardware_test\"}");
   });
-  server_.on("/api/v1/audio/assist/stop", HTTP_POST, [this](AsyncWebServerRequest* request) {
+  server_.on(AsyncURIMatcher::exact("/api/v1/audio/assist/stop"), HTTP_POST, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     audio_.stopAssist();
     request->send(200, "application/json", "{\"ok\":true,\"state\":\"IDLE\"}");
   });
-  server_.on("/api/v1/audio/test", HTTP_POST, [this](AsyncWebServerRequest* request) {
+  server_.on(AsyncURIMatcher::exact("/api/v1/audio/test"), HTTP_POST, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     if (!audio_.speakerTest()) {
       ++apiErrors_; request->send(503, "application/json", "{\"ok\":false,\"error\":{\"code\":\"AUDIO_NOT_READY\",\"message\":\"Speaker-test is niet beschikbaar.\"}}");
@@ -85,12 +85,12 @@ void ApiServer::begin() {
     }
     request->send(202, "application/json", "{\"ok\":true,\"test\":\"440Hz\"}");
   });
-  server_.on("/api/v1/audio/playback/stop", HTTP_POST, [this](AsyncWebServerRequest* request) {
+  server_.on(AsyncURIMatcher::exact("/api/v1/audio/playback/stop"), HTTP_POST, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     audio_.stopPlayback();
     request->send(200, "application/json", "{\"ok\":true,\"state\":\"IDLE\"}");
   });
-  server_.on("/api/v1/audio/play-url", HTTP_POST, [this](AsyncWebServerRequest* request) {
+  server_.on(AsyncURIMatcher::exact("/api/v1/audio/play-url"), HTTP_POST, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     JsonDocument document;
     if (!parseJsonBody(request, document) || !document["url"].is<const char*>()) {
@@ -105,7 +105,7 @@ void ApiServer::begin() {
     }
     request->send(202, "application/json", "{\"ok\":true,\"state\":\"RESPONDING\"}");
   }, nullptr, collectJsonBody);
-  server_.on("/api/v1/audio/volume", HTTP_PUT, [this](AsyncWebServerRequest* request) {
+  server_.on(AsyncURIMatcher::exact("/api/v1/audio/volume"), HTTP_PUT, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     JsonDocument document;
     if (!parseJsonBody(request, document) || !document["volume"].is<int>()) {
@@ -120,7 +120,7 @@ void ApiServer::begin() {
     logs_.add(LogCategory::HOME_ASSISTANT, LogLevel::INFO, String("Speakervolume ingesteld op ") + requested + "%");
     request->send(200, "application/json", audio_.json());
   }, nullptr, collectJsonBody);
-  server_.on("/api/v1/wifi", HTTP_GET, [this](AsyncWebServerRequest* request) {
+  server_.on(AsyncURIMatcher::exact("/api/v1/wifi"), HTTP_GET, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     JsonDocument response;
     response["connected"] = wifi_.connected();
@@ -133,7 +133,7 @@ void ApiServer::begin() {
     serializeJson(response, body);
     request->send(200, "application/json", body);
   });
-  server_.on("/api/v1/wifi", HTTP_PUT, [this](AsyncWebServerRequest* request) {
+  server_.on(AsyncURIMatcher::exact("/api/v1/wifi"), HTTP_PUT, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     JsonDocument document;
     if (!parseJsonBody(request, document) || !document["ssid"].is<const char*>()) {
@@ -151,8 +151,8 @@ void ApiServer::begin() {
     logs_.add(LogCategory::WIFI, LogLevel::INFO, "WiFi-configuratie opgeslagen");
     request->send(202, "application/json", "{\"ok\":true,\"reconnecting\":true}");
   }, nullptr, collectJsonBody);
-  server_.on("/api/v1/config", HTTP_GET, [this](AsyncWebServerRequest* request) { ++apiRequests_; request->send(200, "application/json", config_.json()); });
-  server_.on("/api/v1/config", HTTP_PUT, [this](AsyncWebServerRequest* request) {
+  server_.on(AsyncURIMatcher::exact("/api/v1/config"), HTTP_GET, [this](AsyncWebServerRequest* request) { ++apiRequests_; request->send(200, "application/json", config_.json()); });
+  server_.on(AsyncURIMatcher::exact("/api/v1/config"), HTTP_PUT, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     JsonDocument document;
     if (!parseJsonBody(request, document)) {
@@ -174,7 +174,7 @@ void ApiServer::begin() {
     logs_.add(LogCategory::CONFIG, LogLevel::INFO, "Configuratie opgeslagen");
     request->send(200, "application/json", config_.json());
   }, nullptr, collectJsonBody);
-  server_.on("/api/v1/layouts", HTTP_GET, [this](AsyncWebServerRequest* request) {
+  server_.on(AsyncURIMatcher::exact("/api/v1/layouts"), HTTP_GET, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     JsonDocument document;
     if (deserializeJson(document, config_.json()) != DeserializationError::Ok || !document["layouts"].is<JsonArray>()) {
@@ -234,7 +234,7 @@ void ApiServer::begin() {
     }
     request->send(200, "application/json", "{\"ok\":true}");
   });
-  server_.on("/api/v1/layout", HTTP_PUT, [this](AsyncWebServerRequest* request) {
+  server_.on(AsyncURIMatcher::exact("/api/v1/layout"), HTTP_PUT, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     JsonDocument document;
     if (!parseJsonBody(request, document) || !document["layout_id"].is<const char*>()) {
@@ -253,7 +253,7 @@ void ApiServer::begin() {
     logs_.add(LogCategory::CONFIG, LogLevel::INFO, "Actieve layout gewijzigd");
     request->send(200, "application/json", "{\"ok\":true}");
   }, nullptr, collectJsonBody);
-  server_.on("/api/v1/profile", HTTP_PUT, [this](AsyncWebServerRequest* request) {
+  server_.on(AsyncURIMatcher::exact("/api/v1/profile"), HTTP_PUT, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     JsonDocument document;
     if (!parseJsonBody(request, document) || !document["profile_id"].is<const char*>()) {
@@ -271,7 +271,7 @@ void ApiServer::begin() {
     logs_.add(LogCategory::CONFIG, LogLevel::INFO, "Actief profiel gewijzigd");
     request->send(200, "application/json", "{\"ok\":true}");
   }, nullptr, collectJsonBody);
-  server_.on("/api/v1/layouts/show", HTTP_POST, [this](AsyncWebServerRequest* request) {
+  server_.on(AsyncURIMatcher::exact("/api/v1/layouts/show"), HTTP_POST, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     JsonDocument document;
     if (!parseJsonBody(request, document) || !document["layout_id"].is<const char*>()) {
@@ -302,7 +302,7 @@ void ApiServer::begin() {
     logs_.add(LogCategory::EVENT, LogLevel::INFO, "Layout-event ontvangen");
     request->send(202, "application/json", result);
   }, nullptr, collectJsonBody);
-  server_.on("/api/v1/message", HTTP_POST, [this](AsyncWebServerRequest* request) {
+  server_.on(AsyncURIMatcher::exact("/api/v1/message"), HTTP_POST, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     JsonDocument document;
     if (!parseJsonBody(request, document) || !document["message"].is<const char*>()) {
@@ -319,7 +319,7 @@ void ApiServer::begin() {
     logs_.add(LogCategory::API, LogLevel::INFO, "Message event ontvangen");
     request->send(202, "application/json", result);
   }, nullptr, collectJsonBody);
-  server_.on("/api/v1/events", HTTP_POST, [this](AsyncWebServerRequest* request) {
+  server_.on(AsyncURIMatcher::exact("/api/v1/events"), HTTP_POST, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     JsonDocument document;
     if (!parseJsonBody(request, document) || !document["source"].is<const char*>() || !document["type"].is<const char*>()) {
@@ -336,7 +336,7 @@ void ApiServer::begin() {
     logs_.add(LogCategory::EVENT, LogLevel::INFO, "Structured event ontvangen");
     request->send(202, "application/json", result);
   }, nullptr, collectJsonBody);
-  server_.on("/api/v1/weather", HTTP_PUT, [this](AsyncWebServerRequest* request) {
+  server_.on(AsyncURIMatcher::exact("/api/v1/weather"), HTTP_PUT, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     JsonDocument document;
     if (!parseJsonBody(request, document) || !document["temperatureC"].is<float>()) {
@@ -362,11 +362,11 @@ void ApiServer::begin() {
               builderLayout ? "Weather snapshot voor builder opgeslagen" : "Weather snapshot ontvangen");
     request->send(200, "application/json", weatherBody);
   }, nullptr, collectJsonBody);
-  server_.on("/api/v1/weather", HTTP_GET, [this](AsyncWebServerRequest* request) {
+  server_.on(AsyncURIMatcher::exact("/api/v1/weather"), HTTP_GET, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     request->send(200, "application/json", weather_.hasSnapshot() ? weather_.snapshotJson() : "{\"available\":false}");
   });
-  server_.on("/api/v1/brightness", HTTP_PUT, [this](AsyncWebServerRequest* request) {
+  server_.on(AsyncURIMatcher::exact("/api/v1/brightness"), HTTP_PUT, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     JsonDocument document;
     if (!parseJsonBody(request, document)) {
@@ -389,7 +389,7 @@ void ApiServer::begin() {
     logs_.add(LogCategory::DISPLAY_LOG, LogLevel::INFO, "Brightness gewijzigd");
     request->send(200, "application/json", "{\"ok\":true}");
   }, nullptr, collectJsonBody);
-  server_.on("/api/v1/power", HTTP_PUT, [this](AsyncWebServerRequest* request) {
+  server_.on(AsyncURIMatcher::exact("/api/v1/power"), HTTP_PUT, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     JsonDocument document;
     if (!parseJsonBody(request, document)) {
@@ -410,13 +410,13 @@ void ApiServer::begin() {
     display_.setMode(enabled ? DisplayMode::CLOCK : DisplayMode::OFF);
     request->send(200, "application/json", enabled ? "{\"ok\":true,\"enabled\":true}" : "{\"ok\":true,\"enabled\":false}");
   }, nullptr, collectJsonBody);
-  server_.on("/api/v1/events/skip", HTTP_POST, [this](AsyncWebServerRequest* request) {
+  server_.on(AsyncURIMatcher::exact("/api/v1/events/skip"), HTTP_POST, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     message_.skip();
     logs_.add(LogCategory::QUEUE, LogLevel::INFO, "Event overgeslagen");
     request->send(200, "application/json", "{\"ok\":true}");
   });
-  server_.on("/api/v1/events/cancel", HTTP_POST, [this](AsyncWebServerRequest* request) {
+  server_.on(AsyncURIMatcher::exact("/api/v1/events/cancel"), HTTP_POST, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     JsonDocument document;
     if (!parseJsonBody(request, document) || !document["id"].is<const char*>()) {
@@ -425,15 +425,15 @@ void ApiServer::begin() {
     message_.cancel(document["id"].as<String>());
     request->send(200, "application/json", "{\"ok\":true}");
   }, nullptr, collectJsonBody);
-  server_.on("/api/v1/events/history", HTTP_GET, [this](AsyncWebServerRequest* request) {
+  server_.on(AsyncURIMatcher::exact("/api/v1/events/history"), HTTP_GET, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     request->send(200, "application/json", message_.historyJson());
   });
-  server_.on("/api/v1/capabilities", HTTP_GET, [this](AsyncWebServerRequest* request) {
+  server_.on(AsyncURIMatcher::exact("/api/v1/capabilities"), HTTP_GET, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     request->send(200, "application/json", "{\"eventQueue\":1,\"cancelEvent\":true,\"heldEvents\":true,\"temporaryPreview\":true}");
   });
-  server_.on("/api/v1/diagnostics", HTTP_GET, [this](AsyncWebServerRequest* request) {
+  server_.on(AsyncURIMatcher::exact("/api/v1/diagnostics"), HTTP_GET, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     JsonDocument doc;
     deserializeJson(doc, message_.diagnosticsJson());
@@ -453,14 +453,14 @@ void ApiServer::begin() {
     String body; serializeJson(doc, body);
     request->send(200, "application/json", body);
   });
-  server_.on("/api/v1/clear", HTTP_POST, [this](AsyncWebServerRequest* request) {
+  server_.on(AsyncURIMatcher::exact("/api/v1/clear"), HTTP_POST, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     message_.clear();
     logs_.add(LogCategory::API, LogLevel::INFO, "Display gewist");
     request->send(200, "application/json", "{\"ok\":true}");
   });
-  server_.on("/api/v1/logs", HTTP_GET, [this](AsyncWebServerRequest* request) { ++apiRequests_; request->send(200, "application/json", logs_.toJson()); });
-  server_.on("/api/v1/restart", HTTP_POST, [this](AsyncWebServerRequest* request) {
+  server_.on(AsyncURIMatcher::exact("/api/v1/logs"), HTTP_GET, [this](AsyncWebServerRequest* request) { ++apiRequests_; request->send(200, "application/json", logs_.toJson()); });
+  server_.on(AsyncURIMatcher::exact("/api/v1/restart"), HTTP_POST, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     request->send(202, "application/json", "{\"ok\":true,\"restarting\":true}");
     otaRestartAt_ = millis() + 1000;
@@ -512,7 +512,7 @@ void ApiServer::abortUpload(bool filesystem) {
 }
 
 void ApiServer::registerOta(const char* path, bool filesystem) {
-  server_.on(path, HTTP_POST, [this, filesystem](AsyncWebServerRequest* request) {
+  server_.on(AsyncURIMatcher::exact(path), HTTP_POST, [this, filesystem](AsyncWebServerRequest* request) {
     ++apiRequests_;
     if (!otaAuthorized(request)) {
       ++apiErrors_;
