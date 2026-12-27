@@ -442,7 +442,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entry.data[CONF_PORT],
         entry.data.get(CONF_TOKEN),
     )
-    coordinator = SmartMatrixCoordinator(hass, api, entry.title)
+    coordinator = SmartMatrixCoordinator(hass, api, entry)
     try:
         await coordinator.async_config_entry_first_refresh()
     except UpdateFailed as err:

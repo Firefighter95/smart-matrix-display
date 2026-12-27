@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import inspect
 import logging
 from datetime import timedelta
 from time import monotonic
 from typing import Any
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
@@ -21,16 +23,17 @@ class SmartMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Retrieve device status on a shared interval for all entities."""
 
     def __init__(
-        self, hass: HomeAssistant, api: SmartMatrixApiClient, name: str
+        self, hass: HomeAssistant, api: SmartMatrixApiClient, entry: ConfigEntry
     ) -> None:
         self.api = api
         self._last_full_poll = 0.0
         super().__init__(
             hass,
             _LOGGER,
-            name=f"{DOMAIN}_{name}",
+            name=f"{DOMAIN}_{entry.title}",
             update_method=self._async_update_data,
             update_interval=timedelta(seconds=DEFAULT_SCAN_INTERVAL),
+            **({"config_entry": entry} if "config_entry" in inspect.signature(DataUpdateCoordinator.__init__).parameters else {}),
         )
 
     async def _async_update_data(self) -> dict[str, Any]:
