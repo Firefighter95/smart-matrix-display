@@ -29,6 +29,8 @@ int main(int argc, char** argv) {
   for (auto key : {std::string("config"), "l"+std::string(store["lcount"])}) {
     failKey=key;
     assert(!app.saveLayout(add));
+    assert(!app.lastStorageError().isEmpty());
+    if (key == "config") assert(std::string(app.lastStorageError()).find("MOCK_WRITE_ERROR") != std::string::npos);
     assert(app.json()==before && store==legacy);
     ConfigManager retry;
     retry.begin();

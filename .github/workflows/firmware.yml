@@ -30,5 +30,11 @@ jobs:
             -Ifirmware/.pio/libdeps/waveshare-esp32-s3-rgb-matrix/ArduinoJson/src \
             firmware/tests/storage_test.cpp firmware/src/config_manager.cpp -o /tmp/storage
           /tmp/storage
+      - name: Test PSRAM allocation fallback
+        run: |
+          g++ -std=c++17 -DARDUINO_ARCH_ESP32 -Ifirmware/tests/host -Ifirmware/include \
+            -Ifirmware/.pio/libdeps/waveshare-esp32-s3-rgb-matrix/ArduinoJson/src \
+            firmware/tests/json_memory_test.cpp -o /tmp/json-memory
+          /tmp/json-memory
       - name: Build hardware validation firmware
         run: pio run --project-dir firmware -e hardware-validation

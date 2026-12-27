@@ -10,6 +10,8 @@
 #define MATRIX_OTA_DIGEST ""
 #endif
 #include <esp_partition.h>
+#include <nvs.h>
+#include "json_memory.h"
 #include <cstdlib>
 #include <cstring>
 
@@ -49,8 +51,8 @@ void ApiServer::begin() {
   server_.on(AsyncURIMatcher::exact("/api/v1/status"), HTTP_GET, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     String body = status_.json(wifi_.networkReady(), wifi_.rssi(), time_.synced(), display_.mode() != DisplayMode::OFF, display_.modeName(), wifi_.ip(), wifi_.hostname(), display_.brightness(), weather_.snapshotJson());
-    JsonDocument response;
-    JsonDocument configDocument;
+    MatrixJsonDocument response;
+    MatrixJsonDocument configDocument;
     deserializeJson(response, body);
     deserializeJson(configDocument, config_.json());
     response["active_layout"] = configDocument["activeLayoutId"] | configDocument["clock"]["layout"] | "builder";
@@ -92,7 +94,7 @@ void ApiServer::begin() {
   });
   server_.on(AsyncURIMatcher::exact("/api/v1/audio/play-url"), HTTP_POST, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
-    JsonDocument document;
+    MatrixJsonDocument document;
     if (!parseJsonBody(request, document) || !document["url"].is<const char*>()) {
       ++apiErrors_; request->send(400, "application/json", "{\"ok\":false,\"error\":{\"code\":\"INVALID_AUDIO_URL\",\"message\":\"url is verplicht.\"}}");
       return;
@@ -107,7 +109,7 @@ void ApiServer::begin() {
   }, nullptr, collectJsonBody);
   server_.on(AsyncURIMatcher::exact("/api/v1/audio/volume"), HTTP_PUT, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
-    JsonDocument document;
+    MatrixJsonDocument document;
     if (!parseJsonBody(request, document) || !document["volume"].is<int>()) {
       ++apiErrors_; request->send(400, "application/json", "{\"ok\":false,\"error\":{\"code\":\"INVALID_VOLUME\",\"message\":\"volume moet een getal van 0 tot 100 zijn.\"}}");
       return;
@@ -122,7 +124,7 @@ void ApiServer::begin() {
   }, nullptr, collectJsonBody);
   server_.on(AsyncURIMatcher::exact("/api/v1/wifi"), HTTP_GET, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
-    JsonDocument response;
+    MatrixJsonDocument response;
     response["connected"] = wifi_.connected();
     response["ap_mode"] = wifi_.apMode();
     response["ap_ssid"] = wifi_.apSsid();
@@ -135,7 +137,7 @@ void ApiServer::begin() {
   });
   server_.on(AsyncURIMatcher::exact("/api/v1/wifi"), HTTP_PUT, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
-    JsonDocument document;
+    MatrixJsonDocument document;
     if (!parseJsonBody(request, document) || !document["ssid"].is<const char*>()) {
       ++apiErrors_; request->send(400, "application/json", "{\"ok\":false,\"error\":{\"code\":\"INVALID_WIFI\",\"message\":\"ssid is verplicht.\"}}");
       return;
@@ -154,7 +156,7 @@ void ApiServer::begin() {
   server_.on(AsyncURIMatcher::exact("/api/v1/config"), HTTP_GET, [this](AsyncWebServerRequest* request) { ++apiRequests_; request->send(200, "application/json", config_.json()); });
   server_.on(AsyncURIMatcher::exact("/api/v1/config"), HTTP_PUT, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
-    JsonDocument document;
+    MatrixJsonDocument document;
     if (!parseJsonBody(request, document)) {
       ++apiErrors_; request->send(400, "application/json", "{\"ok\":false,\"error\":{\"code\":\"INVALID_CONFIG\",\"message\":\"Config moet een geldig JSON-object zijn.\"}}");
       return;
@@ -165,7 +167,7 @@ void ApiServer::begin() {
       ++apiErrors_; request->send(400, "application/json", "{\"ok\":false,\"error\":{\"code\":\"INVALID_CONFIG\",\"message\":\"Config moet een geldig JSON-object zijn.\"}}");
       return;
     }
-    JsonDocument saved;
+    MatrixJsonDocument saved;
     deserializeJson(saved, config_.json());
     const uint8_t requested = saved["display"]["brightness"] | 25;
     const uint8_t maximum = saved["display"]["maxBrightness"] | 100;
@@ -176,7 +178,7 @@ void ApiServer::begin() {
   }, nullptr, collectJsonBody);
   server_.on(AsyncURIMatcher::exact("/api/v1/layouts"), HTTP_GET, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
-    JsonDocument document;
+    MatrixJsonDocument document;
     if (deserializeJson(document, config_.json()) != DeserializationError::Ok || !document["layouts"].is<JsonArray>()) {
       request->send(200, "application/json", "[]");
       return;
@@ -187,7 +189,7 @@ void ApiServer::begin() {
   });
   server_.on(AsyncURIMatcher::prefix("/api/v1/layouts/"), HTTP_PUT, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
-    JsonDocument layout;
+    MatrixJsonDocument layout;
     if (!parseJsonBody(request, layout) || !layout["id"].is<const char*>() || !layout["elements"].is<JsonArray>()) {
       ++apiErrors_; request->send(400, "application/json", "{\"ok\":false,\"error\":{\"code\":\"INVALID_LAYOUT\",\"message\":\"Layout moet id en elements bevatten.\"}}");
       return;
@@ -205,7 +207,13 @@ void ApiServer::begin() {
     serializeJson(layout, layoutJson);
     if (!config_.saveLayout(layoutJson)) {
       logs_.add(LogCategory::CONFIG, LogLevel::ERROR, config_.lastStorageError());
-      ++apiErrors_; request->send(500, "application/json", "{\"ok\":false,\"error\":{\"code\":\"CONFIG_ERROR\",\"message\":\"Layout kon niet worden opgeslagen.\"}}");
+      MatrixJsonDocument failure;
+      failure["ok"] = false;
+      failure["error"]["code"] = "CONFIG_ERROR";
+      failure["error"]["message"] = config_.lastStorageError();
+      String body;
+      serializeJson(failure, body);
+      ++apiErrors_; request->send(500, "application/json", body);
       return;
     }
     logs_.add(LogCategory::BUILDER, LogLevel::INFO, String("Layout opgeslagen: ") + layoutId);
@@ -217,7 +225,7 @@ void ApiServer::begin() {
     ++apiRequests_;
     const String pathPrefix = "/api/v1/layouts/";
     const String layoutId = request->url().substring(pathPrefix.length());
-    JsonDocument document;
+    MatrixJsonDocument document;
     if (layoutId.isEmpty() || deserializeJson(document, config_.json()) != DeserializationError::Ok) {
       ++apiErrors_; request->send(400, "application/json", "{\"ok\":false,\"error\":{\"code\":\"INVALID_LAYOUT\",\"message\":\"Layout-id is ongeldig.\"}}");
       return;
@@ -236,12 +244,12 @@ void ApiServer::begin() {
   });
   server_.on(AsyncURIMatcher::exact("/api/v1/layout"), HTTP_PUT, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
-    JsonDocument document;
+    MatrixJsonDocument document;
     if (!parseJsonBody(request, document) || !document["layout_id"].is<const char*>()) {
       ++apiErrors_; request->send(400, "application/json", "{\"ok\":false,\"error\":{\"code\":\"INVALID_LAYOUT\",\"message\":\"layout_id is verplicht.\"}}");
       return;
     }
-    JsonDocument patch;
+    MatrixJsonDocument patch;
     patch["activeLayoutId"] = document["layout_id"].as<String>();
     String patchBody;
     serializeJson(patch, patchBody);
@@ -255,12 +263,12 @@ void ApiServer::begin() {
   }, nullptr, collectJsonBody);
   server_.on(AsyncURIMatcher::exact("/api/v1/profile"), HTTP_PUT, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
-    JsonDocument document;
+    MatrixJsonDocument document;
     if (!parseJsonBody(request, document) || !document["profile_id"].is<const char*>()) {
       ++apiErrors_; request->send(400, "application/json", "{\"ok\":false,\"error\":{\"code\":\"INVALID_PROFILE\",\"message\":\"profile_id is verplicht.\"}}");
       return;
     }
-    JsonDocument patch;
+    MatrixJsonDocument patch;
     patch["activeProfileId"] = document["profile_id"].as<String>();
     String patchBody;
     serializeJson(patch, patchBody);
@@ -273,13 +281,13 @@ void ApiServer::begin() {
   }, nullptr, collectJsonBody);
   server_.on(AsyncURIMatcher::exact("/api/v1/layouts/show"), HTTP_POST, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
-    JsonDocument document;
+    MatrixJsonDocument document;
     if (!parseJsonBody(request, document) || !document["layout_id"].is<const char*>()) {
       ++apiErrors_; request->send(400, "application/json", "{\"ok\":false,\"error\":{\"code\":\"INVALID_LAYOUT\",\"message\":\"layout_id is verplicht.\"}}");
       return;
     }
     const String layoutId = document["layout_id"].as<String>();
-    JsonDocument config;
+    MatrixJsonDocument config;
     deserializeJson(config, config_.json());
     bool exists = false;
     for (JsonObjectConst layout : config["layouts"].as<JsonArrayConst>()) {
@@ -304,7 +312,7 @@ void ApiServer::begin() {
   }, nullptr, collectJsonBody);
   server_.on(AsyncURIMatcher::exact("/api/v1/message"), HTTP_POST, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
-    JsonDocument document;
+    MatrixJsonDocument document;
     if (!parseJsonBody(request, document) || !document["message"].is<const char*>()) {
       ++apiErrors_; request->send(400, "application/json", "{\"ok\":false,\"error\":{\"code\":\"INVALID_MESSAGE\",\"message\":\"message is verplicht.\"}}");
       return;
@@ -321,7 +329,7 @@ void ApiServer::begin() {
   }, nullptr, collectJsonBody);
   server_.on(AsyncURIMatcher::exact("/api/v1/events"), HTTP_POST, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
-    JsonDocument document;
+    MatrixJsonDocument document;
     if (!parseJsonBody(request, document) || !document["source"].is<const char*>() || !document["type"].is<const char*>()) {
       ++apiErrors_; request->send(400, "application/json", "{\"ok\":false,\"error\":{\"code\":\"INVALID_EVENT\",\"message\":\"source en type zijn verplicht.\"}}");
       return;
@@ -338,7 +346,7 @@ void ApiServer::begin() {
   }, nullptr, collectJsonBody);
   server_.on(AsyncURIMatcher::exact("/api/v1/weather"), HTTP_PUT, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
-    JsonDocument document;
+    MatrixJsonDocument document;
     if (!parseJsonBody(request, document) || !document["temperatureC"].is<float>()) {
       ++apiErrors_; request->send(400, "application/json", "{\"ok\":false,\"error\":{\"code\":\"INVALID_WEATHER\",\"message\":\"temperatureC is verplicht.\"}}");
       return;
@@ -368,7 +376,7 @@ void ApiServer::begin() {
   });
   server_.on(AsyncURIMatcher::exact("/api/v1/brightness"), HTTP_PUT, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
-    JsonDocument document;
+    MatrixJsonDocument document;
     if (!parseJsonBody(request, document)) {
       ++apiErrors_; request->send(400, "application/json", "{\"ok\":false,\"error\":{\"code\":\"INVALID_JSON\",\"message\":\"Body moet geldig JSON zijn.\"}}");
       return;
@@ -378,7 +386,7 @@ void ApiServer::begin() {
       ++apiErrors_; request->send(400, "application/json", "{\"ok\":false,\"error\":{\"code\":\"INVALID_BRIGHTNESS\",\"message\":\"brightness moet 0..100 zijn.\"}}");
       return;
     }
-    JsonDocument patch;
+    MatrixJsonDocument patch;
     patch["display"]["brightness"] = brightness;
     String configBody;
     serializeJson(patch, configBody);
@@ -391,7 +399,7 @@ void ApiServer::begin() {
   }, nullptr, collectJsonBody);
   server_.on(AsyncURIMatcher::exact("/api/v1/power"), HTTP_PUT, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
-    JsonDocument document;
+    MatrixJsonDocument document;
     if (!parseJsonBody(request, document)) {
       ++apiErrors_; request->send(400, "application/json", "{\"ok\":false,\"error\":{\"code\":\"INVALID_JSON\",\"message\":\"Body moet geldig JSON zijn.\"}}");
       return;
@@ -400,7 +408,7 @@ void ApiServer::begin() {
       ++apiErrors_; request->send(400, "application/json", "{\"ok\":false,\"error\":{\"code\":\"INVALID_POWER\",\"message\":\"enabled moet true of false zijn.\"}}"); return;
     }
     const bool enabled = document["enabled"].as<bool>();
-    JsonDocument patch;
+    MatrixJsonDocument patch;
     patch["display"]["enabled"] = enabled;
     String configBody;
     serializeJson(patch, configBody);
@@ -418,7 +426,7 @@ void ApiServer::begin() {
   });
   server_.on(AsyncURIMatcher::exact("/api/v1/events/cancel"), HTTP_POST, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
-    JsonDocument document;
+    MatrixJsonDocument document;
     if (!parseJsonBody(request, document) || !document["id"].is<const char*>()) {
       ++apiErrors_; request->send(400, "application/json", "{\"ok\":false,\"error\":{\"code\":\"INVALID_EVENT_ID\",\"message\":\"id is verplicht.\"}}"); return;
     }
@@ -431,7 +439,7 @@ void ApiServer::begin() {
   });
   server_.on(AsyncURIMatcher::exact("/api/v1/events/sensors"), HTTP_POST, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
-    JsonDocument document;
+    MatrixJsonDocument document;
     if (!parseJsonBody(request, document) || !document["id"].is<const char*>() || !document["values"].is<JsonObjectConst>()) {
       ++apiErrors_;
       request->send(400, "application/json", R"({"ok":false,"error":{"code":"INVALID_SENSORS","message":"id en values zijn verplicht."}})");
@@ -446,7 +454,7 @@ void ApiServer::begin() {
   });
   server_.on(AsyncURIMatcher::exact("/api/v1/diagnostics"), HTTP_GET, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
-    JsonDocument doc;
+    MatrixJsonDocument doc;
     deserializeJson(doc, message_.diagnosticsJson());
     doc["otaConfigured"] = strlen(MATRIX_OTA_DIGEST) == 64;
     doc["otaSlot"] = esp_ota_get_running_partition()->label;
@@ -458,6 +466,14 @@ void ApiServer::begin() {
     doc["psramBytes"] = ESP.getPsramSize();
     doc["heapFree"] = ESP.getFreeHeap();
     doc["psramFree"] = ESP.getFreePsram();
+    doc["largestHeapBlock"] = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    nvs_stats_t storage{};
+    if (nvs_get_stats(nullptr, &storage) == ESP_OK) {
+      doc["nvsUsedEntries"] = storage.used_entries;
+      doc["nvsFreeEntries"] = storage.free_entries;
+      doc["nvsTotalEntries"] = storage.total_entries;
+    }
+    doc["storageError"] = config_.lastStorageError();
     doc["wifiRssi"] = wifi_.rssi();
     doc["apiRequests"] = apiRequests_.load();
     doc["errors"] = apiErrors_.load();

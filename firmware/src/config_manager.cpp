@@ -1,6 +1,7 @@
 #include "config_manager.h"
 #include <ArduinoJson.h>
 #include <nvs.h>
+#include "json_memory.h"
 
 namespace {
 const char* DEFAULT_CONFIG = R"json({"schemaVersion":4,"display":{"enabled":true,"brightness":25,"maxBrightness":100,"nightMode":true,"scheduleEnabled":true,"brightnessMode":"schedule","brightnessSchedule":[{"id":"morning","time":"07:00","brightness":45},{"id":"evening","time":"18:00","brightness":25},{"id":"late","time":"22:00","brightness":8},{"id":"midnight","time":"00:00","brightness":2}]},"clock":{"layout":"minimal","use24Hour":true,"showSeconds":false,"showDate":true,"timeColor":"#f4f7ff","dateColor":"#72e6a8","dividerColor":"#43506f","backgroundColor":"#000000","showStatusIndicator":true,"timezone":"Europe/Amsterdam"},"layouts":[],"rules":[],"profiles":[]})json";
@@ -34,7 +35,7 @@ void ConfigManager::begin() {
   configJson_ = preferences_.getString("config", DEFAULT_CONFIG);
   if (configJson_.isEmpty()) configJson_ = DEFAULT_CONFIG;
 
-  JsonDocument document;
+  MatrixJsonDocument document;
   if (deserializeJson(document, configJson_) != DeserializationError::Ok || !document.is<JsonObject>()) {
     configJson_ = DEFAULT_CONFIG;
     storageHealthy_ = false;
@@ -55,7 +56,7 @@ void ConfigManager::begin() {
     for (size_t index = 0; index < slots_.length(); ++index) {
       const String key = String(slots_[index]) + index;
       const String storedLayout = preferences_.getString(key.c_str(), "");
-      JsonDocument layoutDocument;
+      MatrixJsonDocument layoutDocument;
       if (deserializeJson(layoutDocument, storedLayout) != DeserializationError::Ok ||
           !layoutDocument.is<JsonObject>() || !storedLayouts.add(layoutDocument.as<JsonObjectConst>())) {
         storageHealthy_ = false;
@@ -66,7 +67,7 @@ void ConfigManager::begin() {
     // (potentially too large) NVS string for the complete layout array.
     const String storedLayouts = preferences_.getString("layouts", "");
     if (!storedLayouts.isEmpty()) {
-      JsonDocument layoutsDocument;
+      MatrixJsonDocument layoutsDocument;
       if (deserializeJson(layoutsDocument, storedLayouts) == DeserializationError::Ok && layoutsDocument.is<JsonArray>()) {
         document["layouts"] = layoutsDocument.as<JsonArrayConst>();
         storageMigration = true;
@@ -78,7 +79,7 @@ void ConfigManager::begin() {
   // Older production builds could persist a partial top-level config when a
   // portal update arrived before the full schema was present. Restore missing
   // objects from the current defaults without overwriting user values.
-  JsonDocument defaults;
+  MatrixJsonDocument defaults;
   deserializeJson(defaults, DEFAULT_CONFIG);
   bool repaired = false;
   if (!document["display"].is<JsonObject>()) {
@@ -123,9 +124,9 @@ String ConfigManager::json() const { std::lock_guard<std::mutex> lock(mutex_); r
 bool ConfigManager::saveJson(const String& json) {
   std::lock_guard<std::mutex> lock(mutex_);
   lastStorageError_ = "";
-  JsonDocument patch;
+  MatrixJsonDocument patch;
   if (deserializeJson(patch, json) != DeserializationError::Ok || !patch.is<JsonObject>()) return false;
-  JsonDocument document;
+  MatrixJsonDocument document;
   if (deserializeJson(document, configJson_) != DeserializationError::Ok || !document.is<JsonObject>()) return false;
   for (JsonPair item : patch.as<JsonObject>()) {
     mergeJson(document[item.key()], item.value());
@@ -137,14 +138,14 @@ bool ConfigManager::saveJson(const String& json) {
 bool ConfigManager::saveLayout(const String& json) {
   std::lock_guard<std::mutex> lock(mutex_);
   lastStorageError_ = "";
-  JsonDocument layout;
+  MatrixJsonDocument layout;
   if (deserializeJson(layout, json) != DeserializationError::Ok || !layout.is<JsonObject>() ||
       !layout["id"].is<const char*>() || !layout["elements"].is<JsonArray>()) {
     lastStorageError_ = "Layout JSON ongeldig of onvoldoende geheugen.";
     return false;
   }
 
-  JsonDocument document;
+  MatrixJsonDocument document;
   if (deserializeJson(document, configJson_) != DeserializationError::Ok || !document.is<JsonObject>()) {
     lastStorageError_ = "Bestaande configuratie kon niet in geheugen worden geladen.";
     return false;
@@ -179,7 +180,11 @@ bool ConfigManager::persistDocument(JsonDocument& document) {
   }
   document.remove("_slots");
   String fullJson;
-  if (serializeJson(document, fullJson) != measureJson(document)) return false;
+  serializeJson(document, fullJson);
+  if (fullJson.length() != measureJson(document)) {
+    lastStorageError_ = "Onvoldoende geheugen voor de configuratiekopie.";
+    return false;
+  }
   String next;
   if (!next.reserve(32)) return false;
   auto discard = [this](const String& from, const String& keep) {
@@ -216,10 +221,16 @@ bool ConfigManager::persistDocument(JsonDocument& document) {
   document.remove("layouts");
   document["_slots"] = next;
   String base;
-  if (document.overflowed() || serializeJson(document, base) != measureJson(document) ||
-      (preferences_.getString("config", "") != base && writeNvsString("config", base) != ESP_OK)) {
+  serializeJson(document, base);
+  esp_err_t baseError = ESP_OK;
+  const bool memoryError = document.overflowed() || base.length() != measureJson(document);
+  if (!memoryError && preferences_.getString("config", "") != base) baseError = writeNvsString("config", base);
+  if (memoryError || baseError != ESP_OK) {
     discard(next, slots_);
-    lastStorageError_ = "Opslaan van de configuratie mislukt.";
+    nvs_stats_t stats{};
+    nvs_get_stats(nullptr, &stats);
+    lastStorageError_ = memoryError ? String("Onvoldoende geheugen voor de basisconfiguratie.") :
+        String("Opslaan mislukt (") + esp_err_to_name(baseError) + ", vrije entries " + stats.free_entries + ")";
     deserializeJson(document, fullJson);
     return false;
   }

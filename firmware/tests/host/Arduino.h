@@ -11,6 +11,7 @@ class String {
   String(char ch): data_(1,ch) {}
   String(const char* s):data_(s ? s : "") {}
   String(const std::string& s):data_(s) {}
+  explicit String(size_t value):data_(std::to_string(value)) {}
   operator const std::string&() const { return data_; }
   size_t length() const { return data_.size(); }
   const char* c_str() const {return data_.c_str();}
@@ -21,6 +22,7 @@ class String {
   bool isEmpty() const { return data_.empty(); }
   void toLowerCase() { std::transform(data_.begin(), data_.end(), data_.begin(), ::tolower); }
   String operator+(size_t n) const {return data_+std::to_string(n);}
+  String operator+(const String& other) const {return data_+other.data_;}
   bool operator==(const String& other) const {return data_==other.data_;}
   bool operator!=(const String& other) const {return !(*this==other);}
 };

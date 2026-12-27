@@ -138,3 +138,10 @@ De controller-GPIO-defaults zijn inmiddels officieel geverifieerd tegen de Waves
   Onbeschikbare sensoren activeren de vervangende tekst.
 - Oudere firmware blijft de waarde bij inschakelen gebruiken. De integratie
   meldt zich af voor sensorwijzigingen wanneer de entiteit wordt verwijderd.
+
+- De sensorroute is op het display getest met een tijdelijke HA-weergave van
+  een bestaande layout. Sensorwijzigingen, de vervangende tekst, automatisch
+  uitschakelen, wachten en hervatten zijn gecontroleerd zonder de opgeslagen
+  layout te wijzigen.
+- Grote configuratiebomen gebruiken bij voorkeur PSRAM. De diagnose vermeldt
+  ook vrije NVS-entries, het grootste vrije RAM-blok en de laatste opslagfout.

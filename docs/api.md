@@ -204,8 +204,9 @@ Eventqueues worden niet gebruikt als primaire alarmvoorziening.
 een melding ververst kunnen worden. Gebruik `POST /api/v1/events/sensors`
 met een bestaand `ha-layout:`-event-ID en een `values`-object. De waarden zijn
 strings. De integratie begrenst ze op 80 Unicode-tekens en de firmware op
-320 bytes per waarde. Een leeg object activeert de vervangende tekst. De firmware accepteert alleen opgeslagen HA-layoutevents en begrenst
-het aantal velden en de totale berichtgrootte.
+320 bytes per waarde. Een leeg object activeert de vervangende tekst. De firmware
+ververst alleen bestaande HA-layoutevents en begrenst het aantal velden en de
+totale berichtgrootte.
 
 ```json
 {"id":"ha-layout:energy","values":{"temperature":"21.5"}}
@@ -218,3 +219,10 @@ Prioriteit, looptijd, TTL en wachtrijpositie blijven gelijk. De status bevat
 status of historie te publiceren. Het endpoint gebruikt dezelfde vertrouwde
 LAN-verbinding als de overige meldings-API. Voor volledige API-authenticatie
 is verdere ontwikkeling nodig.
+
+## Opslag- en geheugendiagnostiek
+
+`GET /api/v1/diagnostics` bevat ook `nvsUsedEntries`, `nvsFreeEntries`,
+`nvsTotalEntries`, `largestHeapBlock` en `storageError`. Een opslagfout maakt
+onderscheid tussen onvoldoende werkgeheugen en een NVS-fout. De velden bevatten
+geen configuratiewaarden of berichtinhoud.

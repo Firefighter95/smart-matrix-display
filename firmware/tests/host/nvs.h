@@ -11,3 +11,6 @@ inline int nvs_set_str(int,const char* key,const char* value) {
   return 0;
 }
 inline void nvs_close(int) {}
+struct nvs_stats_t { size_t used_entries=0, free_entries=504, total_entries=504; };
+inline int nvs_get_stats(const char*, nvs_stats_t*) {return 0;}
+inline const char* esp_err_to_name(int) {return "MOCK_WRITE_ERROR";}

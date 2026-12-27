@@ -43,3 +43,10 @@ optioneel de echte mediaspeler en decoder met een expliciet opgegeven host en
 apparaat-ID. Het script start een aparte HA-testinstantie en controleert vóór en
 na de overdracht de configuratie, het volume en de klok. Het verandert geen
 HA-automatiseringen. De TTS-provider wordt in die test gesimuleerd.
+
+`tests/device_sensors.py` test doorlopende sensorupdates met een opgegeven
+bestaande layout en een tijdelijke weergave van de configuratie in de
+HA-testinstantie. De displayconfiguratie wordt daarbij niet geschreven.
+`tests/device_storage.py` controleert afzonderlijk toevoegen, vervangen en
+verwijderen van uitsluitend een uniek benoemde testlayout. Beide scripts
+controleren achteraf de oorspronkelijke configuratie.
