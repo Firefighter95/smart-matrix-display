@@ -118,4 +118,14 @@ De controller-GPIO-defaults zijn inmiddels officieel geverifieerd tegen de Waves
 - Nog te valideren of ontwikkelen zijn stroomuitval tijdens flashwrites,
   volledig beveiligde provisioning, automatische rollback, profiel- en
   regeluitvoering op het apparaat, doorlopende sensorupdates, uitgebreide fonts,
-  MP3/HTTPS, Assist-transport, wake word en een duurtest op fysieke hardware.
+  native Assist-transport, wake word en een duurtest op fysieke hardware.
+
+## Audio en Assist via Home Assistant 1.6.2
+
+- Korte MP3/WAV-fragmenten worden op de HA-server omgezet en eenmalig aan het
+  display aangeboden. HTTPS-downloads gebruiken de ingestelde HA-origin.
+- De Nederlandse Assist-blueprint stuurt tekst naar de gekozen notify-entiteit.
+- Conversie en aflevering aan de echte decoder zijn met een stil fragment
+  gecontroleerd. De eigen HA-provider en hoorbare weergave zijn nog te testen.
+- De automatische HACS-installatie en de beschikbaarheid van nieuwe entiteiten
+  op de eigen HA-server zijn niet uitgelezen. Firmware en portal zijn wel online.

@@ -1,0 +1,9 @@
+homeassistant==2026.12.3
+PyYAML
+ruff
+imageio-ffmpeg==0.8.2
+hassil==3.13.1
+home-assistant-intents==2026.12.1
+gazetteer-matcher==1.1.0
+ha-ffmpeg==3.2.2
+mutagen==1.48.1

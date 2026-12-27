@@ -245,9 +245,10 @@ en message). `show_layout` toont een opgeslagen layout tijdelijk; gebruik
 `set_layout` voor de permanente idle-layout. Dit corrigeert de voormalige
 firmware-implementatie waarin show_layout stilzwijgend activeLayoutId wijzigde.
 
-Deze ontwikkelfase is nog niet fysiek gevalideerd. Test switch aan/uit,
-tijdsduur, P2000-onderbreking, notify en herstel van de klok eerst op het eigen
-display. Gebruik Smart Matrix nooit als enige primaire alarmering.
+Op 27 december 2026 zijn schakelaars, tijdsduur, een P2000-testmelding,
+notify en terugkeer naar de weerklok gecontroleerd op het display vanuit een
+aparte Home Assistant-instantie. De beschikbaarheid op de eigen HA-installatie
+moet na de automatische HACS-update nog worden bevestigd. Gebruik Smart Matrix nooit als enige primaire alarmering.
 
 ### Sensorwaarde bij inschakelen
 
@@ -258,3 +259,12 @@ bijvoorbeeld `sensor.temperatuur`. Schakel de layout in als HA-schakelaar en sla
 De integratie leest bij inschakelen de tekstwaarde zonder attributen. Bij een
 ontbrekende, niet-toegestane of onbeschikbare sensor verschijnt de ingestelde
 vervangende tekst. Een vastgehouden melding behoudt deze momentopname.
+
+### Audio en Assist vanaf integratie 1.6.2
+
+De mediaspeler zet korte MP3- en WAV-aankondigingen via Home Assistant om voor
+het display. Een fragment mag maximaal acht seconden duren. De bron mag maximaal
+4 MB zijn. De [Voice Assist-handleiding](voice-assist.md) beschrijft TTS,
+netwerkbereikbaarheid en de Nederlandse Assist-blueprint. De blueprint moet
+apart als automatisering worden toegevoegd. Bestaande automatiseringen worden
+niet aangepast.

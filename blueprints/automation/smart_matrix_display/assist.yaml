@@ -1,0 +1,34 @@
+blueprint:
+  name: Smart Matrix Display via Assist
+  description: >-
+    Zeg bijvoorbeeld "Toon op de matrix de was is klaar" tegen de Nederlandse
+    Home Assistant-spraakassistent. Deze automatisering toont alleen tekst.
+  domain: automation
+  input:
+    display:
+      name: Meldingsentiteit van het display
+      selector:
+        entity:
+          filter:
+            - domain: notify
+              integration: smart_matrix_display
+    heading:
+      name: Titel op het display
+      default: ASSIST
+      selector:
+        text: {}
+mode: queued
+max: 4
+trigger:
+  - platform: conversation
+    command:
+      - "toon op de matrix {bericht}"
+      - "zet op het scherm {bericht}"
+action:
+  - service: notify.send_message
+    target:
+      entity_id: !input display
+    data:
+      title: !input heading
+      message: "{{ trigger.slots.bericht | trim | truncate(300, true) }}"
+  - set_conversation_response: "Ik heb het bericht naar het display gestuurd."

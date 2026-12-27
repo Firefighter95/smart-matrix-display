@@ -127,12 +127,57 @@ data:
   language: nl
 ```
 
-The exact TTS entity depends on the provider installed in Home Assistant. The
-current embedded decoder deliberately accepts WAV PCM over local HTTP. Choose
-a TTS provider that returns WAV, keep the display and Home Assistant on the
-same LAN, and avoid HTTPS-only media URLs during this first audio phase.
-MP3/HTTPS support and the native wake-word/Assist transport remain later
-phases.
+The exact TTS entity depends on the provider installed in Home Assistant.
+Integration 1.6.2 converts short MP3 and WAV announcements to mono 16 kHz PCM
+on the Home Assistant server. FFmpeg must be available there. Home Assistant OS
+normally supplies it. Other installations can configure the FFmpeg integration.
+The embedded decoder continues to receive local HTTP WAV, so this phase does
+not require a firmware upload.
+
+Each converted announcement may contain up to eight seconds of audio and the
+source may contain up to 4 MB. Longer clips produce an error. Conversion and
+playback run sequentially per display. This limit keeps a short announcement
+within the display API timeout. The existing direct HTTP WAV path is preserved.
+
+Use a file in a Home Assistant media directory or a TTS media source. MP3 and
+HTTPS URLs are fetched by HA only when their origin matches its configured
+internal or external URL. TLS verification remains enabled and redirects are
+rejected. HTTPS audio on other hosts is outside this phase.
+
+Converted audio is held in memory and offered once to the configured display
+from a temporary random HTTP address. The listener binds to the interface facing
+the display, checks its source IP and closes after playback or cancellation.
+The display must be able to reach HA on that interface. A container installation
+with isolated networking may need an existing reachable host network. This
+integration does not change firewall or container settings.
+
+## Nederlandse Assist-opdrachten
+
+De [Assist-blueprint](../blueprints/automation/smart_matrix_display/assist.yaml)
+voegt twee Nederlandse opdrachten toe aan de bestaande Home Assistant-assistent.
+Maak een automatisering uit deze blueprint en kies de notify-entiteit van het
+display. Bijvoorbeeld "Toon op de matrix de was is klaar" verstuurt het bericht
+via `notify.send_message` en geeft een gesproken bevestiging via die assistent.
+HACS installeert een blueprint buiten de integratiemap niet automatisch.
+
+De microfoons op het display worden door deze blueprint niet gestart. De lokale
+microfoontest stopt na dertig seconden. Een native `assist_satellite`, PCM-upload
+naar een Assist-pipeline, echo-onderdrukking en wake-worddetectie blijven een
+volgende fase. Daarvoor moet de eigen HA-pipeline bereikbaar zijn en moet de
+microfoon/speakercombinatie fysiek worden getest.
+
+## Verificatie op 27 december 2026
+
+De unit- en HA Core-tests controleren conversie van stille MP3/WAV-fragmenten,
+ongeldige en te lange bronnen, toegestane bestandspaden, TLS-URL-selectie,
+annuleren en het sluiten van het tijdelijke audioadres. De blueprint is door
+Home Assistant gevalideerd en beide zinnen zijn met Hassil herkend.
+
+Een aparte HA Core-instantie stuurde een stil MP3-fragment via de echte
+`media_player.play_media`-actie naar het display met firmware 1.6.1. De TTS-provider
+was gesimuleerd. Conversie, ophalen en decoderen werkten. De configuratie, het
+volume en de weerklok bleven gelijk. Verstaanbaarheid van spraak en de provider
+op de eigen HA-installatie zijn daarmee nog niet fysiek bevestigd.
 
 ## References
 
