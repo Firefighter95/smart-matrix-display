@@ -103,3 +103,19 @@ De controller-GPIO-defaults zijn inmiddels officieel geverifieerd tegen de Waves
 2. Profile/rule/editor en event replay in portal uitbreiden.
 3. Golden-frame, malformed-input en accelerated soak tests toevoegen.
 4. RC-artifacts en `v1.0.0-rc.1` workflow voorbereiden.
+
+## 27 december 2026 — ontwikkeling richting 2.0
+
+- De firmware bewaart maximaal acht wachtenden en veertig historieregels.
+  De portal simuleert vasthouden, TTL, onderbreken en hervatten met resterende tijd.
+- HACS 1.6.0 biedt schakelaars, optionele sensormomentopnamen en notify per display.
+- De builder ondersteunt een tijdelijke preview, pictogrammen, knipperen en lagen.
+- Gewijzigde layouts krijgen een inactief NVS-slot. Het opslaan van de
+  basisconfiguratie met de slotkeuze is de laatste stap. De grens is 32 layouts
+  en de vrije ruimte in NVS kan eerder opraken.
+- HTTP-OTA vereist een lokaal geconfigureerde sleutel en exacte bestandsgrootte.
+  Zie [OTA](ota.md). De microfoontest stopt na maximaal dertig seconden.
+- Nog te valideren of ontwikkelen zijn stroomuitval tijdens flashwrites,
+  volledig beveiligde provisioning, automatische rollback, profiel- en
+  regeluitvoering op het apparaat, doorlopende sensorupdates, uitgebreide fonts,
+  MP3/HTTPS, Assist-transport, wake word en een duurtest op fysieke hardware.

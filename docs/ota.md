@@ -12,38 +12,34 @@ powershell -ExecutionPolicy Bypass -File .\scripts\migrate-ota-partitions.ps1 -P
 
 Dit flash’t de nieuwe partition table, firmware en portalbestanden. Preferences/NVS blijft op dezelfde offset staan. Na deze stap hoeft USB alleen nog als recoverymethode te worden gebruikt.
 
-## Firmware uploaden
+## Geteste bestanden uploaden
 
-Vanaf de repository-root:
+Gebruik PowerShell 7 op een vertrouwd, afgeschermd LAN. Draai voor de eerste build
+`./scripts/configure-ota.ps1`. Dit maakt een willekeurige sleutel in
+`$HOME/SmartMatrix-backups/ota.key` en een genegeerde header met de SHA-256-hash.
+Bewaar de sleutel privé. Herhaal deze stap na een nieuwe checkout met dezelfde
+sleutel. Een build zonder header weigert HTTP-OTA en heeft USB nodig voor herstel.
+De losse ArduinoOTA-listener is uitgeschakeld. Het token beveiligt alleen OTA.
+HTTP is onversleuteld. Andere API-routes vereisen nog netwerkisolatie.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\upload-network.ps1
-```
-
-Als mDNS niet resolveert, gebruik het actuele IP-adres:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\upload-network.ps1 -Host 192.168.0.169
-```
-
-## Portal / LittleFS uploaden
-
-`-Filesystem` bouwt eerst de compacte ESP32-portal en uploadt daarna het LittleFS-image via de LAN-OTA-endpoint:
+Bouw en test de normale firmware en het portal. Gebruik nooit het image uit
+`hardware-validation` op een geïnstalleerd display. Leg de SHA-256 van de geteste
+bestanden vast. De uploader bouwt niets en controleert het apparaat, het image
+en de actieve melding voordat hij start. Gebruik voor beide stappen hetzelfde
+apparaat-ID en dezelfde verwachte firmwareversie.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\upload-network.ps1 -Host smartmatrix.local -Filesystem
+$target = @{ DeviceAddress = 'smartmatrix.local'; DeviceId = $deviceId; ExpectedVersion = $version }
+./scripts/upload-network.ps1 @target -ImageSha256 $testedFirmwareHash
+# Controleer de nieuwe versie, tijd, configuratie, klok en een kort testbericht.
+./scripts/upload-network.ps1 @target -Filesystem -ImageSha256 $testedFilesystemHash
 ```
 
-Dit is het netwerkequivalent van de twee USB-uploadstappen. De firmware ontvangt multipart-uploads op `/api/v1/ota/firmware` en `/api/v1/ota/filesystem`, valideert ze met de ESP32 Update-library en reboot daarna automatisch.
-
-## Voorwaarden en herstel
-
-- De controller moet één keer met `migrate-ota-partitions.ps1` naar de dual-slot productiefirmware zijn geflasht.
-- De controller moet verbonden zijn met hetzelfde LAN als de computer.
-- Controleer eerst `http://smartmatrix.local/api/v1/status` of het IP-adres.
-- Tijdens een OTA-update reboot de ESP32 automatisch; geef hem daarna ongeveer 10–20 seconden om WiFi en mDNS opnieuw op te starten.
-- De wrapper controleert na de upload automatisch of de controller weer online komt. Een korte HTTP-connection reset tijdens reboot is normaal en wordt door het script afgehandeld.
-- OTA wist de Preferences/NVS-configuratie niet.
-- Als netwerk-OTA niet bereikbaar is, blijft USB de recoverymethode.
-
-De OTA-poort is niet publiek beveiligd. Gebruik deze alleen op het vertrouwde lokale netwerk; een OTA-password kan later via runtime provisioning worden toegevoegd.
+De uploader bewaart de ruwe configuratie vóór en na elke update in een eigen
+map onder `$HOME/SmartMatrix-backups`. Het wifi-wachtwoord zit niet in de export.
+Bij verschil of een ontbrekende herstart stopt de procedure. De twee app-slots
+beschermen de lopende firmware tijdens de upload. Het LittleFS-image heeft
+één partitie. Er is geen automatische rollback bij een mislukte boot.
+Controleer eerst de status en gebruik zo nodig USB-herstel. Gebruik geen
+oude firmware om gewijzigde layouts op te slaan. Oudere software kent de
+nieuwe slots voor gewijzigde layouts niet.

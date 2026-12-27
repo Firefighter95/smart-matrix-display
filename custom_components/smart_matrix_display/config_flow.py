@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from typing import Any
 
 import voluptuous as vol
@@ -46,6 +45,9 @@ def _schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
         ): vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
         vol.Optional(CONF_TOKEN, default=defaults.get(CONF_TOKEN, "")): str,
         vol.Optional(CONF_NAME, default=defaults.get(CONF_NAME, "")): str,
+        vol.Optional("layout_sensors", default=defaults.get("layout_sensors", [])): selector.EntitySelector(
+            selector.EntitySelectorConfig(domain=["sensor", "binary_sensor"], multiple=True)
+        ),
         weather_field: selector.EntitySelector(
             selector.EntitySelectorConfig(domain="weather")
         ),
@@ -73,6 +75,7 @@ def _entry_data(user_input: dict[str, Any]) -> dict[str, Any]:
         CONF_HOST: user_input[CONF_HOST].strip(),
         CONF_PORT: user_input[CONF_PORT],
         CONF_TOKEN: user_input.get(CONF_TOKEN, ""),
+        "layout_sensors": user_input.get("layout_sensors", []),
     }
     for key in (
         CONF_WEATHER_ENTITY,
@@ -112,7 +115,7 @@ class SmartMatrixConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             try:
                 status = await _test_device(self.hass, user_input)
-            except (SmartMatrixApiError, asyncio.TimeoutError):
+            except (TimeoutError, SmartMatrixApiError):
                 return self.async_show_form(
                     step_id="user",
                     data_schema=_schema(user_input),
@@ -155,7 +158,7 @@ class SmartMatrixConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             try:
                 await _test_device(self.hass, user_input)
-            except (SmartMatrixApiError, asyncio.TimeoutError):
+            except (TimeoutError, SmartMatrixApiError):
                 return self.async_show_form(
                     step_id="reconfigure",
                     data_schema=_schema(user_input),

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Arduino.h>
+#include <atomic>
 #include <ESPAsyncWebServer.h>
 #include "config_manager.h"
 #include "audio_manager.h"
@@ -29,5 +30,11 @@ private:
   WeatherScreen& weather_;
   MessageScreen& message_;
   SystemStatus status_;
-  uint32_t otaRestartAt_ = 0;
+  std::atomic<uint32_t> otaRestartAt_{0};
+  AsyncWebServerRequest* upload_ = nullptr;
+  size_t received_ = 0;
+  bool complete_ = false;
+  void registerOta(const char* path, bool filesystem);
+  void abortUpload(bool filesystem);
+  std::atomic<uint32_t> apiRequests_{0}, apiErrors_{0};
 };

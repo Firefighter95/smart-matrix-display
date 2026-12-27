@@ -60,7 +60,7 @@ class SmartMatrixProfileSelect(_SmartMatrixSelect):
 
     @property
     def options(self) -> list[str]:
-        return ["normal", "night", "away", "demo", "fire"]
+        return list(dict.fromkeys(["normal", "night", "away", "demo", "fire", *((self.coordinator.data or {}).get("profiles") or [])]))
 
     @property
     def current_option(self) -> str | None:

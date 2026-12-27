@@ -13,7 +13,8 @@ const clone = <T,>(value: T): T => structuredClone(value);
 export class EventEngine {
   private current?: DisplayEvent;
   private queue: DisplayEvent[] = [];
-  private suspended: DisplayEvent[] = [];
+  private remaining = new Map<string, number>();
+  private started = 0;
   private history: EventHistoryEntry[] = [];
   private readonly maxQueue: number;
   private readonly maxHistory: number;
@@ -21,14 +22,14 @@ export class EventEngine {
   private clock: () => Date;
 
   constructor(options: { maxQueue?: number; maxHistory?: number; rules?: DisplayRule[]; now?: () => Date } = {}) {
-    this.maxQueue = Math.max(1, options.maxQueue ?? 32);
-    this.maxHistory = Math.max(1, options.maxHistory ?? 100);
+    this.maxQueue = Math.max(1, options.maxQueue ?? 8);
+    this.maxHistory = Math.max(1, options.maxHistory ?? 40);
     this.rules = options.rules ?? [];
     this.clock = options.now ?? (() => new Date());
   }
 
   private record(event: DisplayEvent, result: EventResult, detail?: string) {
-    this.history = [{ event: clone(event), result, timestamp: this.clock().toISOString(), detail }, ...this.history].slice(0, this.maxHistory);
+    this.history = [{ event: { ...clone(event), previewLayout: undefined }, result, timestamp: this.clock().toISOString(), detail }, ...this.history].slice(0, this.maxHistory);
   }
 
   private normalize(input: EventInput): DisplayEvent {
@@ -42,20 +43,23 @@ export class EventEngine {
       layoutId: input.layoutId,
       duration,
       createdAt,
-      expiresAt: input.expiresAt ?? new Date(Date.parse(createdAt) + duration * 1000).toISOString(),
+      expiresAt: input.expiresAt ?? new Date(Date.parse(createdAt) + (input.ttl ?? duration + 300) * 1000).toISOString(),
       interruptible: input.interruptible ?? true,
       resumeAllowed: input.resumeAllowed ?? true,
       brightnessOverride: input.brightnessOverride,
       payload: input.payload ?? {},
+      hold: input.hold,
+      previewLayout: input.previewLayout,
     };
   }
 
   private isExpired(event: DisplayEvent, now = this.clock()): boolean {
-    return Date.parse(event.expiresAt) <= now.getTime();
+    return !event.hold && Date.parse(event.expiresAt) <= now.getTime();
   }
 
   private activate(event: DisplayEvent, result: EventResult = 'DISPLAYED') {
     this.current = event;
+    this.started = this.clock().getTime();
     this.record(event, result);
   }
 
@@ -63,17 +67,21 @@ export class EventEngine {
     while (this.queue.length) {
       const candidate = this.queue.shift()!;
       if (this.isExpired(candidate, now)) {
+        this.remaining.delete(candidate.id);
         this.record(candidate, 'EXPIRED', 'Event verlopen voordat het getoond kon worden');
         continue;
       }
-      this.activate(candidate);
+      this.activate(candidate, this.remaining.has(candidate.id) ? 'RESUMED' : 'DISPLAYED');
       return;
     }
     this.current = undefined;
   }
 
   receive(input: EventInput): { event?: DisplayEvent; result: EventResult; matchedRuleIds: string[] } {
+    this.tick();
     const normalized = this.normalize(input);
+    const existing = [this.current, ...this.queue].find(item => item?.id === normalized.id);
+    if (existing) return { event: clone(existing), result: 'IGNORED', matchedRuleIds: [] };
     const evaluation = evaluateRules(normalized, this.rules, this.clock());
     if (!evaluation.event) {
       this.record(normalized, 'IGNORED', 'Rule heeft event genegeerd');
@@ -92,65 +100,79 @@ export class EventEngine {
     if (event.priority > this.current.priority && this.current.interruptible) {
       const previous = this.current;
       this.record(previous, 'INTERRUPTED', `Onderbroken door ${event.id}`);
-      if (previous.resumeAllowed && !this.isExpired(previous, now)) this.suspended.push(previous);
+      const left = this.timeLeft(previous, now);
+      this.remaining.delete(previous.id);
+      if (previous.resumeAllowed && (previous.hold || left > 0) && this.enqueue(previous)) {
+        this.remaining.set(previous.id, left);
+      }
       this.activate(event);
       return { event, result: 'DISPLAYED', matchedRuleIds: evaluation.matchedRuleIds };
     }
+    const result = this.enqueue(event) ? 'QUEUED' : 'FAILED';
+    return { event, result, matchedRuleIds: evaluation.matchedRuleIds };
+  }
+
+  private timeLeft(event: DisplayEvent, now: Date) {
+    return (this.remaining.get(event.id) ?? event.duration * 1000) - (now.getTime() - this.started);
+  }
+
+  private enqueue(event: DisplayEvent) {
     if (this.queue.length >= this.maxQueue) {
-      const lowestIndex = this.queue.reduce((lowest, item, index, items) => item.priority < items[lowest].priority ? index : lowest, 0);
-      if (this.queue[lowestIndex].priority > event.priority) {
-        this.record(event, 'FAILED', 'Queue vol; event heeft lagere prioriteit');
-        return { event, result: 'FAILED', matchedRuleIds: evaluation.matchedRuleIds };
+      const lowest = this.queue[this.queue.length - 1];
+      if (lowest.priority >= event.priority) {
+        this.record(event, 'FAILED');
+        return false;
       }
-      const removed = this.queue.splice(lowestIndex, 1)[0];
-      this.record(removed, 'FAILED', 'Queue vol; vervangen door hogere prioriteit');
+      this.queue.pop();
+      this.remaining.delete(lowest.id);
+      this.record(lowest, 'FAILED');
     }
     this.queue.push(event);
-    this.queue.sort((a, b) => b.priority - a.priority || Date.parse(a.createdAt) - Date.parse(b.createdAt));
+    this.queue.sort((a, b) => b.priority - a.priority);
     this.record(event, 'QUEUED');
-    return { event, result: 'QUEUED', matchedRuleIds: evaluation.matchedRuleIds };
+    return true;
   }
 
   tick(now = this.clock()): void {
-    if (this.current && this.isExpired(this.current, now)) {
-      const expired = this.current;
-      this.record(expired, 'EXPIRED');
-      this.current = undefined;
-      while (this.suspended.length) {
-        const resume = this.suspended.pop()!;
-        if (this.isExpired(resume, now)) {
-          this.record(resume, 'EXPIRED', 'Onderbroken event is verlopen');
-          continue;
-        }
-        this.activate(resume, 'RESUMED');
-        return;
-      }
-      this.selectNext(now);
-    }
-    this.queue = this.queue.filter((event) => {
+    this.queue = this.queue.filter(event => {
       if (!this.isExpired(event, now)) return true;
+      this.remaining.delete(event.id);
       this.record(event, 'EXPIRED');
       return false;
     });
+    if (this.current && !this.current.hold &&
+        (this.isExpired(this.current, now) || this.timeLeft(this.current, now) <= 0)) {
+      this.remaining.delete(this.current.id);
+      this.record(this.current, 'EXPIRED');
+      this.selectNext(now);
+    }
   }
 
   clear(): void {
-    if (this.current) this.record(this.current, 'EXPIRED', 'Queue gewist');
-    this.queue.forEach((event) => this.record(event, 'EXPIRED', 'Queue gewist'));
-    this.suspended.forEach((event) => this.record(event, 'EXPIRED', 'Queue gewist'));
+    if (this.current) this.record(this.current, 'IGNORED');
+    this.queue.forEach(event => this.record(event, 'IGNORED'));
     this.current = undefined;
     this.queue = [];
-    this.suspended = [];
+    this.remaining.clear();
+  }
+
+  cancel(id: string): void {
+    this.remaining.delete(id);
+    if (this.current?.id === id) {
+      this.record(this.current, 'IGNORED');
+      this.selectNext(this.clock());
+      return;
+    }
+    const index = this.queue.findIndex(event => event.id === id);
+    if (index >= 0) this.record(this.queue.splice(index, 1)[0], 'IGNORED');
   }
 
   skip(): void {
-    if (this.current) this.record(this.current, 'INTERRUPTED', 'Handmatig overgeslagen');
-    this.current = undefined;
-    this.selectNext(this.clock());
+    if (this.current) this.cancel(this.current.id);
   }
 
   snapshot(): EventEngineSnapshot {
-    return clone({ current: this.current, queue: this.queue, history: this.history, suspended: this.suspended });
+    return clone({ current: this.current, queue: this.queue, history: this.history, suspended: [] });
   }
 
   get currentEvent(): DisplayEvent | undefined { return this.current ? clone(this.current) : undefined; }

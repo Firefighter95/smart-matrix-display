@@ -17,6 +17,9 @@
     "resumeAllowed": { "type": "boolean" },
     "brightnessOverride": { "type": "integer", "minimum": 0, "maximum": 100 },
     "profileId": { "enum": ["normal", "night", "away", "demo", "fire"] },
+    "hold": { "type": "boolean" },
+    "ttl": { "type": "integer", "minimum": 1, "maximum": 172800 },
+    "previewLayout": { "$ref": "layout.schema.json" },
     "payload": { "type": "object", "maxProperties": 64, "additionalProperties": true }
   },
   "additionalProperties": false

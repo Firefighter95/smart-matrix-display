@@ -96,12 +96,45 @@ describe('event engine', () => {
     let time = Date.parse('2026-09-11T10:00:00.000Z');
     const engine = new EventEngine({ maxQueue: 2, now: () => new Date(time) });
     engine.receive({ source: 'portal', type: 'message', priority: 100, duration: 5, payload: {} });
-    engine.receive({ source: 'portal', type: 'message', priority: 2, duration: 5, payload: {} });
-    engine.receive({ source: 'portal', type: 'message', priority: 3, duration: 5, payload: {} });
+    engine.receive({ source: 'portal', type: 'message', priority: 2, ttl: 5, duration: 5, payload: {} });
+    engine.receive({ source: 'portal', type: 'message', priority: 3, ttl: 5, duration: 5, payload: {} });
     expect(engine.queueLength).toBe(2);
     time += 6_000;
     engine.tick();
     expect(engine.queueLength).toBe(0);
     expect(engine.eventHistory.some((entry) => entry.result === 'EXPIRED')).toBe(true);
+  });
+});
+
+describe('layout switches', () => {
+  it('resumes remaining time, keeps held switches and cancels individual events', () => {
+    let ms = 0;
+    const engine = new EventEngine({ now: () => new Date(ms) });
+    const bell = { id: 'bell', source: 'home_assistant' as const, type: 'layout', priority: 60, duration: 15 };
+    engine.receive(bell);
+    ms += 5000;
+    engine.receive({ ...bell, id: 'door', priority: 70, hold: true });
+    engine.receive(bell);
+    expect(engine.queueLength).toBe(1);
+    ms += 25000;
+    engine.tick();
+    expect(engine.currentEvent?.id).toBe('door');
+    engine.cancel('door');
+    ms += 9999;
+    engine.tick();
+    expect(engine.currentEvent?.id).toBe('bell');
+    ms++;
+    engine.tick();
+    expect(engine.currentEvent).toBeUndefined();
+  });
+
+  it('keeps older pending events on equal priority overflow', () => {
+    const engine = new EventEngine({ maxQueue: 1 });
+    const event = { source: 'portal' as const, type: 'layout' };
+    engine.receive(event);
+    engine.receive({ ...event, id: 'first' });
+    expect(engine.receive(event).result).toBe('FAILED');
+    engine.skip();
+    expect(engine.currentEvent?.id).toBe('first');
   });
 });

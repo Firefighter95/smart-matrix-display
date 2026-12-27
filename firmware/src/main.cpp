@@ -10,7 +10,6 @@
 #include "display_manager.h"
 #include "log_manager.h"
 #include "message_screen.h"
-#include "ota_manager.h"
 #include "time_manager.h"
 #include "wifi_manager.h"
 #include "weather_screen.h"
@@ -30,7 +29,6 @@ WeatherScreen weatherScreen(displayManager, timeManager, configManager);
 BrightnessManager brightnessManager;
 ClockScreen clockScreen(displayManager, timeManager, wifiManager, configManager, weatherScreen);
 MessageScreen messageScreen(displayManager, configManager, timeManager, wifiManager, weatherScreen);
-OtaManager otaManager;
 AudioManager audioManager;
 ApiServer apiServer(configManager, audioManager, displayManager, logManager, wifiManager, timeManager, weatherScreen, messageScreen);
 #ifdef SMART_MATRIX_HARDWARE_VALIDATION
@@ -82,8 +80,7 @@ void setup() {
     logManager.add(LogCategory::DISPLAY_LOG, LogLevel::ERROR, "HUB75 DMA initialisatie mislukt");
   }
   clockScreen.begin();
-  // Web/API and OTA are intentionally available as scaffolding, but the physical test does not depend on them.
-  otaManager.begin(wifiManager.hostname());
+  // HTTP OTA is authenticated. Do not start a parallel unauthenticated UDP listener.
   apiServer.begin();
 #endif
 }
@@ -103,7 +100,6 @@ void loop() {
   clockScreen.update();
   weatherScreen.update();
   messageScreen.update();
-  otaManager.update();
   apiServer.update();
   delay(1);
 #endif

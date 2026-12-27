@@ -41,7 +41,7 @@ export function VoicePage({ api, audio, onNotify }: Props) {
   return <div className="page-stack">
     <SectionHeading eyebrow="VOICE ASSIST" title="Spraak met Home Assistant" description="Test de echte microfoons en speaker rechtstreeks op de ESP32. De wake-word- en Assist-transportlaag volgt na deze hardwarevalidatie." action={<StatusBadge tone={current.available ? stateTone(current.state) : 'warning'}>{current.available ? stateLabels[current.state] : 'Niet actief'}</StatusBadge>} />
     <div className="stats-grid">
-      <StatCard label="Assist-status" value={stateLabels[current.state]} detail={current.transport === 'mock' ? 'Mock transport' : 'Home Assistant transport'} icon="◉" tone={current.state === 'ERROR' ? 'red' : 'green'} />
+      <StatCard label="Assist-status" value={stateLabels[current.state]} detail={current.transport === 'mock' ? 'Mock transport' : 'Lokale test · maximaal 30 s'} icon="◉" tone={current.state === 'ERROR' ? 'red' : 'green'} />
       <StatCard label="Microfoons" value={`${current.microphoneCount}`} detail={current.inputCodec} icon="♩" tone="blue" />
       <StatCard label="Speaker" value={current.speakerConnected ? 'Verbonden' : 'Niet getest'} detail={current.outputCodec} icon="◖" tone={current.speakerConnected ? 'green' : 'orange'} />
       <StatCard label="Ingangsniveau" value={`${current.inputLevel}%`} detail="live microfoonmeter" icon="▮" tone="purple" />

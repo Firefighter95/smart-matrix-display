@@ -199,6 +199,9 @@ export class MockDeviceApiImpl implements MockDeviceApi {
   private syncEngineStatus() {
     const current = this.engine.currentEvent;
     this.status.currentEvent = current;
+    this.status.eventQueueVersion = 1;
+    this.status.eventQueue = this.engine.snapshot().queue;
+    this.status.activeEventIds = [current, ...this.status.eventQueue, ...this.engine.snapshot().suspended].filter((event): event is DisplayEvent => Boolean(event)).map((event) => event.id);
     this.status.queueLength = this.engine.queueLength;
     if (!current) {
       if (this.status.mode !== 'OFF' && this.status.mode !== 'SLEEP') this.status.mode = 'CLOCK';
@@ -207,7 +210,7 @@ export class MockDeviceApiImpl implements MockDeviceApi {
       return;
     }
     this.status.activeLayout = current.layoutId ?? this.config.activeLayoutId ?? 'clock-classic';
-    this.status.mode = current.type === 'alert' ? 'ALERT' : current.type === 'timer' ? 'TIMER' : current.source === 'weather' ? 'WEATHER' : current.type === 'message' || current.source === 'p2000' || current.source === 'home_assistant' ? 'MESSAGE' : 'ALERT';
+    this.status.mode = current.type === 'layout_preview' ? 'MESSAGE' : current.type === 'alert' ? 'ALERT' : current.type === 'timer' ? 'TIMER' : current.source === 'weather' ? 'WEATHER' : current.type === 'message' || current.source === 'p2000' || current.source === 'home_assistant' ? 'MESSAGE' : 'ALERT';
     const payload = current.payload;
     this.status.activeMessage = {
       id: current.id,
@@ -356,7 +359,7 @@ export class MockDeviceApiImpl implements MockDeviceApi {
     this.addLog(result.result === 'QUEUED' ? 'QUEUE' : 'EVENT', result.result === 'FAILED' ? 'ERROR' : 'INFO', `${input.source} event ${result.result.toLowerCase()}: ${input.type}`);
     window.clearTimeout(this.messageTimeout);
     this.messageTimeout = window.setTimeout(() => this.tick(), (input.duration ?? 20) * 1000 + 100);
-    if (!result.event) throw new Error('Event genegeerd door rule');
+    if (!result.event || result.result === 'FAILED') throw new Error('Event geweigerd door de Event Engine');
     return clone(result.event);
   }
 

@@ -52,6 +52,7 @@ private:
   bool captureActive_ = false;
   uint8_t inputLevel_ = 0;
   uint8_t volume_ = 35;
+  uint32_t captureStartedAt_ = 0;
   uint32_t lastSampleMs_ = 0;
   uint32_t playbackUntilMs_ = 0;
   String error_;

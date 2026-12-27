@@ -264,6 +264,8 @@ const wrapPixelText = (text: string, scale: number, width: number): string[] => 
 const elementText = (element: LayoutElement, status: DeviceStatus, event: DisplayEvent | undefined, now: Date): string => {
   const context = { event, status, weather: status.weather, now, system: { faults: status.faults?.map((fault) => fault.shortLabel).join(' · ') ?? '' } };
   const template = element.text ?? (element.type === 'message_title' ? '{{title}}' : element.type === 'message_body' ? '{{message}}' : '');
+  if (element.dataSource?.type === 'home_assistant' && element.dataSource.entityId)
+    return (element.prefix ?? '') + String(dataValue(element, status, event) ?? element.dataSource.fallback ?? '--') + (element.suffix ?? '');
   const resolved = resolveVariables(template, context, String(dataValue(element, status, event) ?? element.dataSource?.fallback ?? ''));
   if (resolved) return `${element.prefix ?? ''}${resolved}${element.suffix ?? ''}`;
   const value = dataValue(element, status, event);
@@ -310,6 +312,7 @@ export function drawLayout(ctx: CanvasRenderingContext2D, layout: LayoutModel, c
   ctx.fillRect(0, 0, MATRIX_WIDTH, MATRIX_HEIGHT);
   const now = context.now ?? new Date();
   [...layout.elements].filter((item) => item.visible !== false).sort((a, b) => a.zIndex - b.zIndex).forEach((item) => {
+    if (item.properties?.blink && Math.floor(now.getTime() / 500) % 2) return;
     const renderItem = item.properties?.colorFromWeatherCode ? { ...item, color: weatherCodeColor(context.status.weather) } : item;
     ctx.save();
     ctx.globalAlpha = item.opacity ?? 1;
@@ -334,7 +337,13 @@ export function drawLayout(ctx: CanvasRenderingContext2D, layout: LayoutModel, c
       ctx.fillStyle = faultColor(context.status.faults?.[0]?.code);
       ctx.fillRect(item.x, item.y, Math.min(6, item.width), Math.min(6, item.height));
     } else if (item.type === 'icon' || item.type === 'pixel_icon') {
-      drawText(ctx, item.icon ?? '◆', item.x, item.y, item.scale ?? 1, item.color ?? '#F4F7FF');
+      const icons: Record<string, number[]> = {'bell': [24, 60, 66, 66, 66, 255, 0, 24], 'door': [126, 66, 66, 66, 74, 66, 66, 126], 'check': [0, 1, 3, 6, 140, 216, 112, 32]};
+      const scale = item.scale ?? 1;
+      ctx.fillStyle = item.color ?? '#F4F7FF';
+      const rows = icons[item.icon ?? 'bell'];
+      (Array.isArray(rows) ? rows : icons.bell).forEach((bits, y) => {
+        for (let x = 0; x < 8; x++) if (bits & (128 >> x)) ctx.fillRect(item.x + x * scale, item.y + y * scale, scale, scale);
+      });
     } else if (item.type === 'timer') {
       const remaining = Number(dataValue(item, context.status, context.event) ?? context.event?.duration ?? 0);
       drawLayoutText(ctx, { ...renderItem, text: `${Math.max(0, Math.ceil(remaining))}S` }, `${Math.max(0, Math.ceil(remaining))}S`, now);
@@ -373,6 +382,8 @@ export const drawMatrix = (
   if (!status.displayEnabled || status.mode === 'OFF') {
     ctx.fillStyle = '#02040a';
     ctx.fillRect(0, 0, MATRIX_WIDTH, MATRIX_HEIGHT);
+  } else if (status.mode === 'MESSAGE' && status.currentEvent?.previewLayout) {
+    drawLayout(ctx, status.currentEvent.previewLayout, { status, event: status.currentEvent, now, backgroundColor: config.backgroundColor });
   } else if (layout && status.mode !== 'MESSAGE') {
     drawLayout(ctx, layout, { status, event: status.currentEvent, now, backgroundColor: config.backgroundColor });
   } else if (status.mode === 'MESSAGE' && message) {

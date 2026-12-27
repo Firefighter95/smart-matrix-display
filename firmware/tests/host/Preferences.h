@@ -1,0 +1,15 @@
+#pragma once
+#include <map>
+#include "Arduino.h"
+inline std::map<std::string,String> store;
+inline std::string failKey;
+class Preferences {
+ public:
+  void begin(const char*,bool) {}
+  String getString(const char* key,const char* fallback) {return store.count(key) ? store[key] : String(fallback);}
+  uint8_t getUChar(const char* key,uint8_t fallback) {return store.count(key) ? std::stoi(store[key]) : fallback;}
+  void putUChar(const char* key,uint8_t value) {store[key]=std::to_string(value);}
+  void putString(const char* key,const String& value) {store[key]=value;}
+  void remove(const char* key) {store.erase(key);}
+  bool isKey(const char* key) {return store.count(key);}
+};

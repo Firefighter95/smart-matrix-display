@@ -223,18 +223,20 @@ export function LayoutBuilderPage({
   const previewOnDevice = async () => {
     setPreviewing(true);
     try {
-      await api.saveLayout(draft);
+      if (!status.eventQueueVersion) throw new Error("Werk de displayfirmware bij voor een tijdelijke preview zonder opslaan.");
       await api.sendEvent({
         source: "portal",
         type: "layout_preview",
         layoutId: draft.id,
-        priority: 95,
+        priority: 10,
         duration: 10,
+        ttl: 30,
+        previewLayout: draft,
         resumeAllowed: false,
         payload: {},
       });
       onNotify(
-        `‘${draft.name}’ staat 10 seconden op het scherm; daarna keert het terug naar idle.`,
+        `Tijdelijke preview van ‘${draft.name}’ aangeboden (10 sec). Andere meldingen gaan voor.`,
       );
     } catch (error) {
       onNotify(
@@ -259,6 +261,31 @@ export function LayoutBuilderPage({
           </StatusBadge>
         }
       />
+      <section className="panel">
+        <div className="panel-heading"><div><h2>Home Assistant</h2><p>Maak van deze layout een gewone schakelaar. Opslaan maakt hem beschikbaar in HACS zodra de integratie en firmware zijn bijgewerkt.</p></div></div>
+        <div className="form-grid">
+          <label className="field"><span>Schakelaar in Home Assistant</span>
+            <select value={draft.metadata?.haSwitch === undefined ? "auto" : draft.metadata.haSwitch ? "on" : "off"} onChange={(event) => {
+              const metadata = { ...draft.metadata };
+              if (event.target.value === "auto") delete metadata.haSwitch;
+              else metadata.haSwitch = event.target.value === "on";
+              commit({ ...draft, metadata });
+            }}>
+              <option value="auto">Automatisch (vaste meldingslayouts)</option>
+              <option value="on">Schakelaar maken</option>
+              <option value="off">Niet tonen in Home Assistant</option>
+            </select>
+          </label>
+          <label className="field"><span>Automatisch uit na (seconden, 0 = tot uitgeschakeld)</span>
+            <input type="number" min={0} max={86400} value={draft.metadata?.haDuration ?? (["doorbell", "deurbel"].includes(draft.id.toLowerCase()) ? 15 : 0)}
+              onChange={(event) => commit({ ...draft, metadata: { ...draft.metadata, haDuration: clamp(Math.round(Number(event.target.value)), 0, 86400) } })} />
+          </label>
+          <label className="field"><span>Prioriteit (0–100)</span>
+            <input type="number" min={0} max={100} value={draft.metadata?.haPriority ?? 60}
+              onChange={(event) => commit({ ...draft, metadata: { ...draft.metadata, haPriority: clamp(Math.round(Number(event.target.value)), 0, 100) } })} />
+          </label>
+        </div>
+      </section>
       <div className="builder-toolbar">
         <div className="form-actions">
           <Button variant="primary" onClick={() => void save()}>
@@ -342,6 +369,45 @@ export function LayoutBuilderPage({
                 <span className="muted">z {selected.zIndex}</span>
               </div>
               <div className="form-grid">
+                {selected.type === "dynamic_text" && <>
+                  <label className="field">
+                    <span>Home Assistant-sensor bij inschakelen</span>
+                    <input placeholder="sensor.temperatuur" value={selected.dataSource?.entityId ?? ""}
+                      onChange={({ target }) => updateElement(selected.id, { dataSource: target.value
+                        ? { type: "home_assistant", entityId: target.value.trim(), path: "sensors." + selected.id, fallback: selected.dataSource?.fallback ?? "--" }
+                        : { type: "event_payload", path: "message" } })} />
+                    <small>Sta deze sensor ook toe in de integratie. De waarde vervangt de tekst bij het inschakelen.</small>
+                  </label>
+                  {selected.dataSource?.entityId && <label className="field">
+                    <span>Als de sensor ontbreekt</span>
+                    <input value={selected.dataSource.fallback ?? ""} onChange={({ target }) => updateElement(selected.id, {
+                      dataSource: { ...selected.dataSource!, fallback: target.value }
+                    })} />
+                  </label>}
+                </>}
+                {selected.type === "icon" && <label className="field">
+                  <span>Pictogram</span>
+                  <select value={selected.icon ?? "bell"} onChange={({target}) => updateElement(selected.id, {icon: target.value})}>
+                    <option value="bell">Bel</option><option value="door">Deur</option><option value="check">Vinkje</option>
+                  </select>
+                </label>}
+                <label className="field">
+                  <span>Tekst- en pictogramgrootte</span>
+                  <select value={selected.scale ?? 1} onChange={({target}) => updateElement(selected.id, {scale: Number(target.value)})}>
+                    {[1,2,3,4].map(n => <option key={n} value={n}>{n}×</option>)}
+                  </select>
+                </label>
+                <label className="field">
+                  <span>Animatie</span>
+                  <select value={selected.properties?.blink ? "blink" : selected.overflow ?? "truncate"}
+                    onChange={({target}) => updateElement(selected.id, {
+                      properties: {...selected.properties, blink: target.value === "blink"},
+                      overflow: target.value === "blink" ? "truncate" : target.value as LayoutElement["overflow"]
+                    })}>
+                    <option value="truncate">Stilstaand</option><option value="wrap">Regelafbreking</option>
+                    <option value="horizontal_scroll">Lichtkrant</option><option value="blink">Knipperen</option>
+                  </select>
+                </label>
                 <label className="field">
                   <span>Naam</span>
                   <input

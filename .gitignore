@@ -16,3 +16,5 @@ __pycache__/
 *.pyc
 .DS_Store
 Thumbs.db
+
+firmware/include/ota_local.h

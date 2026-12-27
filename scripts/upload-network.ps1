@@ -1,55 +1,71 @@
 param(
-  [Alias('Host')]
-  [string]$DeviceAddress = 'smartmatrix.local',
-  [switch]$Filesystem
+  [Alias('Host')][ValidatePattern('^[a-zA-Z0-9.-]+$')][string]$DeviceAddress = 'smartmatrix.local',
+  [switch]$Filesystem,
+  [string]$KeyPath = (Join-Path $HOME 'SmartMatrix-backups/ota.key'),
+  [Parameter(Mandatory)][string]$DeviceId,
+  [Parameter(Mandatory)][ValidatePattern('^[a-fA-F0-9]{64}$')][string]$ImageSha256,
+  [Parameter(Mandatory)][string]$ExpectedVersion
 )
 
+# Upload the exact previously tested artifact. Never rebuild inside this step.
 $ErrorActionPreference = 'Stop'
-$repoRoot = Split-Path -Parent $PSScriptRoot
+$root = Split-Path -Parent $PSScriptRoot
+$kind = if ($Filesystem) { 'filesystem' } else { 'firmware' }
+$file = if ($Filesystem) { 'littlefs.bin' } else { 'firmware.bin' }
+$image = Join-Path $root "firmware/.pio/build/waveshare-esp32-s3-rgb-matrix/$file"
+if ((Get-FileHash -LiteralPath $image).Hash -ne $ImageSha256) { throw 'Het image is gewijzigd.' }
+$base = "http://$DeviceAddress/api/v1"
+$before = Invoke-RestMethod "$base/status" -TimeoutSec 6
+if (!$before.online -or $before.device_id -ne $DeviceId -or $before.hardware_profile -ne 'WAVESHARE_ESP32_S3_RGB_MATRIX' -or $before.resolution -ne '128x64') { throw 'Onverwacht display.' }
+$diag = Invoke-RestMethod "$base/diagnostics" -TimeoutSec 6
+if ($Filesystem -and (!$diag.otaConfigured -or $before.firmware -ne $ExpectedVersion)) { throw 'Installeer eerst de juiste firmware.' }
+$key = (Get-Content -LiteralPath $KeyPath -Raw).Trim()
+if ($key -cnotmatch '^[a-f0-9]{64}$') { throw 'Ongeldige sleutel.' }
+$sha = [Security.Cryptography.SHA256]::Create()
+try { $digest = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::ASCII.GetBytes($key))).Replace('-', '').ToLowerInvariant() }
+finally { $sha.Dispose() }
+if (!(Select-String -Quiet -SimpleMatch -Pattern $digest -Path "$root/firmware/include/ota_local.h")) { throw 'De sleutel hoort niet bij deze buildconfiguratie.' }
+$folder = Join-Path $HOME ("SmartMatrix-backups/" + (Get-Date -Format yyyyMMdd-HHmmss) + "-$kind")
+New-Item -ItemType Directory -Path $folder | Out-Null
+Invoke-WebRequest -UseBasicParsing "$base/config" -OutFile "$folder/config.json" -TimeoutSec 10
+$cfg = Get-Content -Raw -Encoding UTF8 "$folder/config.json" | ConvertFrom-Json
+if (!$cfg.display -or !$cfg.clock -or $null -eq $cfg.layouts) { throw 'Onvolledige back-up.' }
+$before | ConvertTo-Json -Depth 20 | Set-Content "$folder/status.json" -Encoding UTF8
+Write-Host "Back-up $folder"
+$latest = Invoke-RestMethod "$base/status" -TimeoutSec 5
+if ($latest.device_id -ne $DeviceId -or $latest.mode -notin 'CLOCK','WEATHER','OFF' -or $latest.queue_length -or $latest.active_event) { throw 'Geen upload tijdens een melding of bij een ander apparaat.' }
+$size = (Get-Item -LiteralPath $image).Length
+$headers = @("X-Matrix-Size: $size")
+if ($diag.otaConfigured) { $headers += "X-Smart-Matrix-Token: $key" }
+$headers | curl.exe --max-time 300 --fail --silent --show-error --header '@-' --form ("${kind}=@$image") "$base/ota/$kind"
+if ($LASTEXITCODE -notin 0,52,56) { throw "Upload mislukt ($LASTEXITCODE)." }
 
-if ($Filesystem) {
-  Push-Location (Join-Path $repoRoot 'portal')
-  try { npm run build:esp32 } finally { Pop-Location }
-  if ($LASTEXITCODE -ne 0) { throw 'Portal build:esp32 mislukt.' }
-}
-
-Push-Location (Join-Path $repoRoot 'firmware')
-try {
-  $environment = 'waveshare-esp32-s3-rgb-matrix'
-  $image = if ($Filesystem) {
-    Join-Path $repoRoot 'firmware\.pio\build\waveshare-esp32-s3-rgb-matrix\littlefs.bin'
-  } else {
-    Join-Path $repoRoot 'firmware\.pio\build\waveshare-esp32-s3-rgb-matrix\firmware.bin'
-  }
-  $arguments = @('run', '-e', $environment)
-  if ($Filesystem) { $arguments += @('-t', 'buildfs') }
-  & python -m platformio @arguments
-  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-} finally {
-  Pop-Location
-}
-
-$endpoint = if ($Filesystem) { 'ota/filesystem' } else { 'ota/firmware' }
-$field = if ($Filesystem) { 'filesystem' } else { 'firmware' }
-$url = "http://$DeviceAddress/api/v1/$endpoint"
-Write-Host "Upload $field naar $url"
-& curl.exe --fail --show-error --silent --request POST --form "${field}=@$image" $url
-if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 52 -and $LASTEXITCODE -ne 56) { exit $LASTEXITCODE }
-if ($LASTEXITCODE -eq 52 -or $LASTEXITCODE -eq 56) { Write-Host 'Controller sloot de HTTP-verbinding tijdens de automatische reboot; upload is aangeboden.' }
-
-$statusUrl = "http://$DeviceAddress/api/v1/status"
-$online = $false
-for ($attempt = 1; $attempt -le 30; $attempt++) {
-  Start-Sleep -Seconds 1
-  try {
-    $status = Invoke-RestMethod -Uri $statusUrl -TimeoutSec 2
-    if ($status.online) {
-      $online = $true
-      Write-Host "Controller weer online op $($status.ip)."
-      break
+$verified = $false
+for ($attempt = 0; $attempt -lt 50; $attempt++) {
+  Start-Sleep -Seconds 2
+  try { $after = Invoke-RestMethod "$base/status" -TimeoutSec 3 } catch { continue }
+  if ($after.device_id -ne $DeviceId) { throw 'Apparaat-ID veranderd.' }
+  if (!$after.online -or $after.uptime -ge $latest.uptime -or $after.uptime -lt 5 -or $after.firmware -ne $ExpectedVersion -or $after.event_queue_version -ne 1) { continue }
+  if ($before.time_synced -and !$after.time_synced) { continue }
+  if ($after.display_enabled -ne $before.display_enabled -or $after.active_layout -ne $before.active_layout) { throw 'Displaystatus gewijzigd.' }
+  $newDiag = Invoke-RestMethod "$base/diagnostics" -TimeoutSec 5
+  if (!$newDiag.otaConfigured -or !$newDiag.otaAvailable -or !$newDiag.portalBytes) { throw 'OTA of portal niet beschikbaar.' }
+  if (!$Filesystem -and $diag.otaSlot -and $diag.otaSlot -eq $newDiag.otaSlot) { throw 'Geen slotwisseling.' }
+  Invoke-WebRequest -UseBasicParsing "$base/config" -OutFile "$folder/after.json" -TimeoutSec 10
+  $stored = Get-Content -Raw -Encoding UTF8 "$folder/after.json" | ConvertFrom-Json
+  if (($cfg | ConvertTo-Json -Depth 80 -Compress) -cne ($stored | ConvertTo-Json -Depth 80 -Compress)) { throw 'Configuratie verschilt na herstart.' }
+  $index = Invoke-WebRequest -UseBasicParsing "http://$DeviceAddress/" -TimeoutSec 10
+  if ($index.StatusCode -ne 200) { throw 'Webportal onbereikbaar.' }
+  if ($Filesystem) {
+    foreach ($asset in Get-ChildItem "$root/firmware/data/assets" -File | Where-Object Extension -in '.js','.css') {
+      if ($index.Content -notmatch [regex]::Escape($asset.Name)) { throw 'Andere portalversie.' }
+      $copy = Join-Path $folder $asset.Name
+      & curl.exe -fsS --compressed --max-time 25 -o $copy "http://$DeviceAddress/assets/$($asset.Name)"
+      if ($LASTEXITCODE -ne 0 -or (Get-FileHash $copy).Hash -ne (Get-FileHash $asset.FullName).Hash) { throw 'Portaalbestand verschilt.' }
     }
-  } catch {
-    # Expected while the ESP32 is rebooting and reconnecting to WiFi.
   }
+  $after | Select-Object online,firmware,uptime,mode,active_layout,time_synced,heap_free
+  $verified = $true
+  break
 }
-if (-not $online) { throw 'Upload is gestart, maar de controller kwam niet tijdig online.' }
+if (!$verified) { throw 'Geen bevestigde herstart met verwachte firmware.' }

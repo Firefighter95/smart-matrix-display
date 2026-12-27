@@ -1,0 +1,13 @@
+#pragma once
+#include "Preferences.h"
+using esp_err_t=int;
+using nvs_handle_t=int;
+constexpr int ESP_OK=0, NVS_READWRITE=1;
+inline int nvs_open(const char*,int,int* h) {*h=1;return 0;}
+inline int nvs_commit(int) {return 0;}
+inline int nvs_set_str(int,const char* key,const char* value) {
+  if(failKey==key) return 1;
+  store[key]=value;
+  return 0;
+}
+inline void nvs_close(int) {}

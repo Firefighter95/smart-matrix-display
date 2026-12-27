@@ -309,13 +309,13 @@ show_event:
   fields:
     source:
       name: Source
-      required: true
+      default: home_assistant
       selector:
         select:
           options: [portal, home_assistant, p2000, system, timer, weather, api]
     event_type:
       name: Event type
-      required: true
+      default: message
       selector:
         text:
     layout_id:

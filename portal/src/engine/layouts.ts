@@ -68,7 +68,11 @@ export const createDefaultLayouts = (): LayoutModel[] => [
     element({ id: 'divider', type: 'line', x: 4, y: 25, width: 120, height: 1, color: '#43506F' }),
     element({ id: 'body', type: 'message_body', x: 3, y: 31, width: 122, height: 28, scale: 2, align: 'center', color: '#F4F7FF', dataSource: { type: 'event_payload', path: 'message' }, overflow: 'wrap' }),
   ], 'Algemeen bericht met titel en body.'),
-  layout('doorbell', 'Doorbell', 'home_assistant', [
+  layout('door-open', 'Deur open', 'home_assistant', [
+    element({ id: 'icon', type: 'icon', icon: 'door', x: 52, y: 7, width: 24, height: 24, scale: 3, color: '#FFB547' }),
+    element({ id: 'label', type: 'text', x: 4, y: 39, width: 120, height: 16, scale: 2, text: 'DEUR OPEN', align: 'center' }),
+  ], 'Blijft zichtbaar totdat de schakelaar uitgaat.'),
+  layout('doorbell', 'Deurbel', 'home_assistant', [
     element({ id: 'title', type: 'text', x: 0, y: 5, width: 128, height: 12, text: 'DEURBEL', scale: 2, align: 'center', color: '#70D7F4' }),
     element({ id: 'body', type: 'dynamic_text', x: 0, y: 28, width: 128, height: 12, text: '{{message}}', scale: 2, align: 'center', color: '#F4F7FF', dataSource: { type: 'event_payload', path: 'message', fallback: 'BEZOEKER' } }),
     element({ id: 'source', type: 'dynamic_text', x: 0, y: 50, width: 128, height: 8, text: '{{location}}', align: 'center', color: '#8490A5', dataSource: { type: 'event_payload', path: 'location', fallback: '' } }),

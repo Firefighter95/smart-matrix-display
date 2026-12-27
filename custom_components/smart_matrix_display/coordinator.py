@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from datetime import timedelta
+from time import monotonic
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -11,6 +12,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .api import SmartMatrixApiClient, SmartMatrixApiError
 from .const import DEFAULT_SCAN_INTERVAL, DOMAIN
+from .layout_switches import layout_switches
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -22,6 +24,7 @@ class SmartMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self, hass: HomeAssistant, api: SmartMatrixApiClient, name: str
     ) -> None:
         self.api = api
+        self._last_full_poll = 0.0
         super().__init__(
             hass,
             _LOGGER,
@@ -41,6 +44,14 @@ class SmartMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 and isinstance(current_uptime, (int, float))
                 and current_uptime < previous_uptime
             )
+            self.update_interval = timedelta(seconds=3 if status.get("active_event_ids") else DEFAULT_SCAN_INTERVAL)
+            # Status alone contains event IDs; only reload metadata/weather/audio every
+            # normal interval, or after a reboot, even during a long held event.
+            if previous and status.get("active_event_ids") and not status["_device_rebooted"] and monotonic() - self._last_full_poll < DEFAULT_SCAN_INTERVAL:
+                for key in ("layouts", "layout_switches", "profiles", "weather", "audio", "active_layout", "profile"):
+                    if key in previous:
+                        status.setdefault(key, previous[key])
+                return status
             try:
                 status["weather"] = await self.api.async_get_weather()
             except SmartMatrixApiError:
@@ -51,13 +62,17 @@ class SmartMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             try:
                 config = await self.api.async_get_config()
             except SmartMatrixApiError:
-                config = {}
+                config = {"profiles": []}
+                for key in ("layouts", "profiles", "layout_switches"):
+                    if key in previous:
+                        status[key] = previous[key]
             try:
                 status["audio"] = await self.api.async_get_audio_status()
             except SmartMatrixApiError:
                 # Keep older firmware compatible with the HACS integration.
                 status.setdefault("audio", {"available": False, "state": "IDLE"})
             layouts = config.get("layouts", [])
+            status.setdefault("layout_switches", layout_switches(layouts) if isinstance(layouts, list) else {})
             profiles = config.get("profiles", [])
             status.setdefault(
                 "layouts",
@@ -69,6 +84,7 @@ class SmartMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 [item.get("id") for item in profiles if isinstance(item, dict) and item.get("id")],
             )
             status.setdefault("profile", config.get("activeProfileId", "normal"))
+            self._last_full_poll = monotonic()
             return status
         except SmartMatrixApiError as err:
             raise UpdateFailed(str(err)) from err

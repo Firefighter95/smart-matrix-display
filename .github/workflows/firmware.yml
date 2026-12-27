@@ -14,7 +14,15 @@ jobs:
           python-version: '3.x'
       - name: Install PlatformIO
         run: python -m pip install --upgrade platformio
+      - name: Test event scheduling
+        run: g++ -std=c++11 -Wall -Wextra -Werror -Ifirmware/include firmware/tests/event_queue_test.cpp -o /tmp/events && /tmp/events
       - name: Build firmware
         run: pio run --project-dir firmware
+      - name: Test NVS layout transactions
+        run: |
+          g++ -std=c++17 -Ifirmware/tests/host -Ifirmware/include \
+            -Ifirmware/.pio/libdeps/waveshare-esp32-s3-rgb-matrix/ArduinoJson/src \
+            firmware/tests/storage_test.cpp firmware/src/config_manager.cpp -o /tmp/storage
+          /tmp/storage
       - name: Build hardware validation firmware
         run: pio run --project-dir firmware -e hardware-validation

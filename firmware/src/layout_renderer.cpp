@@ -1,6 +1,8 @@
 #include "layout_renderer.h"
 
 #include <cstdlib>
+#include <algorithm>
+#include <vector>
 #include <ctime>
 
 namespace {
@@ -186,6 +188,9 @@ String LayoutRenderer::elementValue(JsonObjectConst element, JsonObjectConst pay
     } else if (sourceType == "system") {
       if (path == "wifiRssi") value = String(wifi_.rssi());
       else if (path == "timeSynced") value = time_.synced() ? "OK" : "NTP FOUT";
+    } else if (sourceType == "home_assistant" && source["entityId"].is<const char*>()) {
+      text = valueAt(payload, String("sensors.") + (element["id"] | ""));
+      if (text.isEmpty()) text = source["fallback"] | "--";
     } else if (sourceType != "static") {
       value = valueAt(payload, path);
     }
@@ -205,6 +210,7 @@ String LayoutRenderer::elementValue(JsonObjectConst element, JsonObjectConst pay
 bool LayoutRenderer::hasHorizontalScroll(JsonObjectConst layout) const {
   JsonArrayConst elements = layout["elements"].as<JsonArrayConst>();
   for (JsonObjectConst element : elements) {
+    if ((element["visible"] | true) && (element["properties"]["blink"] | false)) return true;
     if (!(element["visible"] | true) || String(element["overflow"] | "") != "horizontal_scroll") continue;
     const uint8_t scale = constrain(element["scale"] | element["fontSize"] | 1, 1, 4);
     const int16_t width = constrain(element["width"] | 128, 1, 128);
@@ -279,8 +285,13 @@ void LayoutRenderer::render(JsonObjectConst layout, JsonObjectConst payload, Jso
     else if (condition.indexOf("cloud") >= 0 || condition.indexOf("rain") >= 0 || condition.indexOf("snow") >= 0 || condition.indexOf("fog") >= 0) weatherColor = "#70D7F4";
   }
   JsonArrayConst elements = layout["elements"].as<JsonArrayConst>();
-  for (JsonObjectConst element : elements) {
-    if (!(element["visible"] | true)) continue;
+  std::vector<JsonObjectConst> ordered;
+  for (JsonObjectConst element : elements) if (element["visible"] | true) ordered.push_back(element);
+  std::stable_sort(ordered.begin(), ordered.end(), [](JsonObjectConst a, JsonObjectConst b) {
+    return (a["zIndex"] | 0) < (b["zIndex"] | 0);
+  });
+  for (JsonObjectConst element : ordered) {
+    if ((element["properties"]["blink"] | false) && (millis() / 500) % 2) continue;
     const int16_t x = constrain(element["x"] | 0, 0, 127);
     const int16_t y = constrain(element["y"] | 0, 0, 63);
     const int16_t width = max(1, min(128 - x, static_cast<int>(element["width"] | 128)));
@@ -308,6 +319,17 @@ void LayoutRenderer::render(JsonObjectConst layout, JsonObjectConst payload, Jso
       display_.output()->fillRect(x, y, width, height, colorFromHex(element["backgroundColor"] | color, 0xFFFF));
     } else if (type == "line") {
       display_.output()->fillRect(x, y, width, max<int16_t>(1, height), colorFromHex(color, 0xFFFF));
+    } else if (type == "icon" || type == "pixel_icon") {
+      static constexpr uint8_t bell[] = {24,60,66,66,66,255,0,24};
+      static constexpr uint8_t door[] = {126,66,66,66,74,66,66,126};
+      static constexpr uint8_t check[] = {0,1,3,6,140,216,112,32};
+      const String name = element["icon"] | "bell";
+      const auto* rows = name == "door" ? door : name == "check" ? check : bell;
+      const int scale = constrain(element["scale"] | 1, 1, 4);
+      for (int dy = 0; dy < min<int>(height, 8 * scale); ++dy)
+        for (int dx = 0; dx < min<int>(width, 8 * scale); ++dx)
+          if (rows[dy / scale] & (128 >> (dx / scale)))
+            display_.output()->fillRect(x + dx, y + dy, 1, 1, colorFromHex(color, 0xFFFF));
     } else if (type == "status_indicator") {
       display_.output()->fillRect(x, y, min<int16_t>(6, width), min<int16_t>(6, height), statusColor());
     } else {
@@ -328,7 +350,28 @@ void LayoutRenderer::render(JsonObjectConst layout, JsonObjectConst payload, Jso
         text = window;
         align = "left";
       }
-      drawText(text, x, y, width, height, scale, color, align);
+      if (String(element["overflow"] | "") == "wrap") {
+        const int chars = max(1, width / (6 * scale));
+        const int lineHeight = 7 * scale;
+        const int rows = max(1, height / lineHeight);
+        text.replace("\r", "");
+        for (int row = 0; row < rows && !text.isEmpty(); ++row) {
+          const int length = static_cast<int>(text.length());
+          int end = min(chars, length);
+          const int newline = text.indexOf('\n');
+          if (newline >= 0 && newline <= end) end = newline;
+          else if (length > end && text[end] != ' ') {
+            const int space = text.lastIndexOf(' ', end - 1);
+            if (space > 0) end = space;
+          }
+          const String line = text.substring(0, end);
+          drawText(line, x, y + row * lineHeight, width, lineHeight, scale, color, align);
+          if (end < length && (text[end] == ' ' || text[end] == '\n')) ++end;
+          text = text.substring(end);
+        }
+      } else {
+        drawText(text, x, y, width, height, scale, color, align);
+      }
     }
   }
   display_.drawAudioIndicator();

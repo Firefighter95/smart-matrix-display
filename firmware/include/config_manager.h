@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <Preferences.h>
+#include <mutex>
 
 class ConfigManager {
 public:
@@ -22,7 +23,10 @@ public:
 private:
   bool persistDocument(JsonDocument& document);
 
+  mutable std::mutex mutex_;
   Preferences preferences_;
   String configJson_;
+  String slots_;
+  bool storageHealthy_ = true;
   String lastStorageError_;
 };

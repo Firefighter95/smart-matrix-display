@@ -236,6 +236,7 @@ bool AudioManager::initI2s() {
 
 void AudioManager::update() {
   if (!initialized_ || !i2sReady_ || !microphonePresent_ || !captureActive_) return;
+  if (millis() - captureStartedAt_ >= 30000UL) { stopAssist(); return; }
   static uint8_t buffer[AUDIO_BUFFER_BYTES];
   size_t bytes = 0;
   if (i2s_read(I2S_NUM_0, buffer, sizeof(buffer), &bytes, pdMS_TO_TICKS(20)) != ESP_OK) return;
@@ -262,6 +263,7 @@ bool AudioManager::startAssist() {
     setError("ES7210 microfoon kon niet worden gestart");
     return false;
   }
+  captureStartedAt_ = millis();
   captureActive_ = true;
   inputLevel_ = 0;
   if (logs_) logs_->add(LogCategory::HOME_ASSISTANT, LogLevel::INFO, "Live microfoon capture gestart");
@@ -379,11 +381,16 @@ bool AudioManager::playUrl(const String& url, const String& contentType) {
   uint16_t bitsPerSample = 0;
   uint32_t sampleRate = 0;
   uint32_t dataBytes = 0;
+  size_t headerBudget = 65536;
   while (completed && dataBytes == 0) {
     uint8_t chunkHeader[8];
     completed = readHttpBytes(*stream, chunkHeader, sizeof(chunkHeader));
     if (!completed) break;
     const uint32_t chunkSize = littleEndian32(chunkHeader + 4);
+    if (memcmp(chunkHeader, "data", 4) != 0) {
+      if (chunkSize > headerBudget || headerBudget - chunkSize < 8) { completed = false; break; }
+      headerBudget -= 8 + chunkSize;
+    }
     if (memcmp(chunkHeader, "fmt ", 4) == 0) {
       uint8_t format[16];
       completed = chunkSize >= sizeof(format) && readHttpBytes(*stream, format, sizeof(format));
@@ -395,10 +402,15 @@ bool AudioManager::playUrl(const String& url, const String& contentType) {
                   bitsPerSample == 16 && sampleRate >= 8000 && sampleRate <= 48000;
       if (chunkSize > sizeof(format)) completed = completed && skipHttpBytes(*stream, chunkSize - sizeof(format));
     } else if (memcmp(chunkHeader, "data", 4) == 0) {
+      if (!channels || !sampleRate || !chunkSize || chunkSize % (2 * channels) != 0) {
+        completed = false;
+        break;
+      }
       dataBytes = chunkSize;
     } else {
       completed = skipHttpBytes(*stream, chunkSize);
     }
+    if (completed && (chunkSize & 1)) completed = skipHttpBytes(*stream, 1);
   }
 
   if (completed && dataBytes > 0) {

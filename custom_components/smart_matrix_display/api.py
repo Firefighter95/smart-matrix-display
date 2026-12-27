@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Mapping
 from typing import Any
 
-import async_timeout
 from aiohttp import ClientSession
 
 from .const import DEFAULT_TIMEOUT
@@ -49,7 +49,7 @@ class SmartMatrixApiClient:
 
         try:
             async with (
-                async_timeout.timeout(self._timeout),
+                asyncio.timeout(self._timeout),
                 self._session.request(
                     method,
                     f"{self._base_url}{path}",
@@ -66,6 +66,8 @@ class SmartMatrixApiClient:
                     raise SmartMatrixApiError(
                         message or f"Device returned HTTP {response.status}"
                     )
+                if path == "/api/v1/events/history" and isinstance(body, list):
+                    return body
                 if not isinstance(body, dict):
                     raise SmartMatrixApiError("Device returned an invalid JSON object")
                 if body.get("ok") is False:
@@ -154,6 +156,10 @@ class SmartMatrixApiClient:
 
         return await self._request("POST", "/api/v1/layouts/show", payload)
 
+    async def async_cancel_event(self, event_id: str) -> dict[str, Any]:
+        """Cancel one held or queued event without disturbing other notifications."""
+        return await self._request("POST", "/api/v1/events/cancel", {"id": event_id})
+
     async def async_send_weather(self, payload: Mapping[str, Any]) -> dict[str, Any]:
         """Send a normalized Home Assistant weather snapshot."""
 
@@ -189,7 +195,7 @@ class SmartMatrixApiClient:
 
         return await self._request("PUT", "/api/v1/power", {"enabled": enabled})
 
-    async def async_get_event_history(self) -> dict[str, Any]:
+    async def async_get_event_history(self) -> list[dict[str, Any]]:
         """Fetch bounded event history."""
 
         return await self._request("GET", "/api/v1/events/history")

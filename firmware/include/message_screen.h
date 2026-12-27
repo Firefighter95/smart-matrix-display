@@ -1,6 +1,9 @@
 #pragma once
 
 #include <Arduino.h>
+#include <ArduinoJson.h>
+#include <mutex>
+#include "event_queue.h"
 #include "config_manager.h"
 #include "display_manager.h"
 #include "layout_renderer.h"
@@ -15,20 +18,26 @@ public:
   void begin();
   void update();
   void clear();
-  bool showMessage(const String& json);
-  bool showEvent(const String& json);
-  bool active() const { return !activeJson_.isEmpty(); }
+  void skip();
+  bool cancel(const String& id);
+  bool showMessage(const String& json, String* result = nullptr);
+  bool showEvent(const String& json, String* result = nullptr);
+  bool active() const;
+  void addStatus(JsonDocument& status) const;
+  String historyJson() const;
+  String diagnosticsJson() const;
 
 private:
-  bool show(const String& json, bool event);
+  bool show(const String& json, bool event, String* result);
   void render();
 
   DisplayManager& display_;
   ConfigManager& config_;
   LayoutRenderer renderer_;
-  String activeJson_;
-  String activeLayoutId_;
-  uint8_t activePriority_ = 0;
-  uint32_t expiresAt_ = 0;
+  mutable std::mutex mutex_;
+  matrix::EventQueue queue_;
+  uint32_t sequence_ = 0;
+  String lastRenderedId_;
+  DisplayMode idleMode_ = DisplayMode::CLOCK;
   uint32_t lastRenderAt_ = 0;
 };

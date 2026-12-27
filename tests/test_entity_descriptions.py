@@ -21,12 +21,14 @@ try:
         SmartMatrixBrightnessNumber,
     )
     from custom_components.smart_matrix_display.select import (
-        SmartMatrixActiveLayout,
-        SmartMatrixActiveProfile,
+        SmartMatrixLayoutSelect,
+        SmartMatrixProfileSelect,
     )
     from custom_components.smart_matrix_display.sensor import SENSORS
     from custom_components.smart_matrix_display.switch import SmartMatrixPowerSwitch
-except ModuleNotFoundError:
+except ModuleNotFoundError as err:
+    if err.name != "homeassistant":
+        raise
     HA_AVAILABLE = False
 else:
     HA_AVAILABLE = True
@@ -48,12 +50,13 @@ class EntityDescriptionCompatibilityTest(unittest.TestCase):
         self.assertTrue(all(isinstance(item, ButtonEntityDescription) for item in BUTTONS))
 
     def test_control_entities_use_official_base_class(self) -> None:
+        # HA may return a generated frozen dataclass from the public constructor.
         self.assertIsInstance(
-            SmartMatrixBrightnessNumber.entity_description, NumberEntityDescription
+            SmartMatrixBrightnessNumber.entity_description, type(NumberEntityDescription(key="test"))
         )
-        self.assertIsInstance(SmartMatrixActiveLayout.entity_description, SelectEntityDescription)
-        self.assertIsInstance(SmartMatrixActiveProfile.entity_description, SelectEntityDescription)
-        self.assertIsInstance(SmartMatrixPowerSwitch.entity_description, SwitchEntityDescription)
+        self.assertIsInstance(SmartMatrixLayoutSelect.entity_description, type(SelectEntityDescription(key="test")))
+        self.assertIsInstance(SmartMatrixProfileSelect.entity_description, type(SelectEntityDescription(key="test")))
+        self.assertIsInstance(SmartMatrixPowerSwitch.entity_description, type(SwitchEntityDescription(key="test")))
 
     def test_existing_entity_keys_remain_stable(self) -> None:
         self.assertEqual(

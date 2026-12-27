@@ -60,6 +60,21 @@ export function SystemPage({ api, status, logs, onReboot, onNotify }: Props) {
     }
   };
 
+  const exportConfig = async () => {
+    try {
+      const current = await api.getConfig();
+      const url = URL.createObjectURL(new Blob([JSON.stringify(current, null, 2)], { type: 'application/json' }));
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `smart-matrix-config-${new Date().toISOString().slice(0, 10)}.json`;
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      onNotify('Configuratie geëxporteerd');
+    } catch (error) {
+      onNotify(error instanceof Error ? error.message : 'Export mislukt', 'error');
+    }
+  };
+
   const startOta = () => {
     setUpdating(true);
     onNotify('Firmware upload is gesimuleerd in mock mode', 'info');
@@ -105,6 +120,6 @@ export function SystemPage({ api, status, logs, onReboot, onNotify }: Props) {
       <div className="panel-heading"><div><span className="eyebrow">RINGBUFFER · 100 ITEMS</span><h2>Logs</h2></div><Button onClick={() => onNotify('Logs ververst')}>Verversen</Button></div>
       <div className="log-list">{logs.slice(0, 12).map((log) => <div className="log-row" key={log.id}><time>{formatLogTime(log)}</time><span className={`log-level log-level--${log.level.toLowerCase()}`}>{log.level}</span><code>{log.category}</code><p>{log.message}</p></div>)}</div>
     </section>
-    <section className="panel danger-zone"><div><span className="eyebrow">MAINTENANCE</span><h2>Backup & reset</h2><p>Exporteer de huidige JSON-configuratie of maak de controller klaar voor een nieuwe installatie.</p></div><div className="danger-actions"><Button onClick={() => onNotify('Configuratie-export klaar', 'info')}>Config exporteren</Button><Button onClick={() => onNotify('Importeer een JSON-bestand via de ESP32 API', 'info')}>Config importeren</Button><Button variant="danger" onClick={() => onNotify('Factory reset vereist nog een fysieke bevestiging', 'info')}>Factory reset</Button></div></section>
+    <section className="panel danger-zone"><div><span className="eyebrow">MAINTENANCE</span><h2>Backup & reset</h2><p>Exporteer de huidige JSON-configuratie of maak de controller klaar voor een nieuwe installatie.</p></div><div className="danger-actions"><Button onClick={() => void exportConfig()}>Config exporteren</Button><Button onClick={() => onNotify('Importeer een JSON-bestand via de ESP32 API', 'info')}>Config importeren</Button><Button variant="danger" onClick={() => onNotify('Factory reset vereist nog een fysieke bevestiging', 'info')}>Factory reset</Button></div></section>
   </div>;
 }

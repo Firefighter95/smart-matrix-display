@@ -29,6 +29,7 @@ void mergeJson(JsonVariant destination, JsonVariantConst source) {
 }
 
 void ConfigManager::begin() {
+  std::lock_guard<std::mutex> lock(mutex_);
   preferences_.begin("smartmatrix", false);
   configJson_ = preferences_.getString("config", DEFAULT_CONFIG);
   if (configJson_.isEmpty()) configJson_ = DEFAULT_CONFIG;
@@ -36,21 +37,28 @@ void ConfigManager::begin() {
   JsonDocument document;
   if (deserializeJson(document, configJson_) != DeserializationError::Ok || !document.is<JsonObject>()) {
     configJson_ = DEFAULT_CONFIG;
-    preferences_.putString("config", configJson_);
+    storageHealthy_ = false;
     return;
   }
   bool storageMigration = false;
-  const uint8_t storedLayoutCount = preferences_.getUChar("lcount", 0);
-  if (storedLayoutCount > 0) {
+  // The slot map is committed in the same NVS value as the base settings.
+  // Legacy devices use l0..l31. Do not migrate anything on a normal boot.
+  const bool committed = document["_slots"].is<const char*>();
+  slots_ = document["_slots"] | "";
+  document.remove("_slots");
+  if (!committed) {
+    const uint8_t count = preferences_.getUChar("lcount", 0);
+    for (unsigned i = 0; i < count; ++i) slots_ += 'l';
+  }
+  if (committed || slots_.length()) {
     JsonArray storedLayouts = document["layouts"].to<JsonArray>();
-    storedLayouts.clear();
-    for (uint8_t index = 0; index < storedLayoutCount; ++index) {
-      const String key = String("l") + index;
+    for (size_t index = 0; index < slots_.length(); ++index) {
+      const String key = String(slots_[index]) + index;
       const String storedLayout = preferences_.getString(key.c_str(), "");
-      if (storedLayout.isEmpty()) continue;
       JsonDocument layoutDocument;
-      if (deserializeJson(layoutDocument, storedLayout) == DeserializationError::Ok && layoutDocument.is<JsonObject>()) {
-        storedLayouts.add(layoutDocument.as<JsonObjectConst>());
+      if (deserializeJson(layoutDocument, storedLayout) != DeserializationError::Ok ||
+          !layoutDocument.is<JsonObject>() || !storedLayouts.add(layoutDocument.as<JsonObjectConst>())) {
+        storageHealthy_ = false;
       }
     }
   } else {
@@ -101,17 +109,19 @@ void ConfigManager::begin() {
       if (background == "#050915") document["clock"]["backgroundColor"] = "#000000";
     }
     document["schemaVersion"] = CURRENT_SCHEMA_VERSION;
-    persistDocument(document);
-  } else {
+    if (persistDocument(document)) return;
+  }
+  {
     String loaded;
     serializeJson(document, loaded);
     configJson_ = loaded;
   }
 }
 
-String ConfigManager::json() const { return configJson_; }
+String ConfigManager::json() const { std::lock_guard<std::mutex> lock(mutex_); return configJson_; }
 
 bool ConfigManager::saveJson(const String& json) {
+  std::lock_guard<std::mutex> lock(mutex_);
   lastStorageError_ = "";
   JsonDocument patch;
   if (deserializeJson(patch, json) != DeserializationError::Ok || !patch.is<JsonObject>()) return false;
@@ -125,6 +135,7 @@ bool ConfigManager::saveJson(const String& json) {
 }
 
 bool ConfigManager::saveLayout(const String& json) {
+  std::lock_guard<std::mutex> lock(mutex_);
   lastStorageError_ = "";
   JsonDocument layout;
   if (deserializeJson(layout, json) != DeserializationError::Ok || !layout.is<JsonObject>() ||
@@ -153,51 +164,76 @@ bool ConfigManager::saveLayout(const String& json) {
   return persistDocument(document);
 }
 
-String ConfigManager::lastStorageError() const { return lastStorageError_; }
+String ConfigManager::lastStorageError() const { std::lock_guard<std::mutex> lock(mutex_); return lastStorageError_; }
 
 bool ConfigManager::persistDocument(JsonDocument& document) {
   JsonArrayConst layouts = document["layouts"].as<JsonArrayConst>();
-  const uint8_t layoutCount = layouts.isNull() ? 0 : static_cast<uint8_t>(min<size_t>(layouts.size(), 32));
-  for (uint8_t index = 0; index < layoutCount; ++index) {
-    String layoutJson;
-    serializeJson(layouts[index], layoutJson);
-    const String key = String("l") + index;
-    const esp_err_t writeError = writeNvsString(key.c_str(), layoutJson);
-    if (writeError != ESP_OK) {
-      nvs_stats_t stats{};
-      nvs_get_stats(nullptr, &stats);
-      lastStorageError_ = String("NVS-write mislukt voor ") + key + " (" + esp_err_to_name(writeError) + ", " + layoutJson.length() +
-                          " bytes; vrije entries " + stats.free_entries + "/" + stats.total_entries + ").";
+  if (!layouts.isNull() && layouts.size() > 32) {
+    lastStorageError_ = "Maximaal 32 opgeslagen layouts; verwijder eerst een layout.";
+    return false;
+  }
+  if (!storageHealthy_ || layouts.isNull() || document.overflowed() ||
+      !document["clock"].is<JsonObject>() || !document["display"].is<JsonObject>()) {
+    lastStorageError_ = "Configuratie onvolledig, schrijven gestopt.";
+    return false;
+  }
+  document.remove("_slots");
+  String fullJson;
+  if (serializeJson(document, fullJson) != measureJson(document)) return false;
+  String next;
+  if (!next.reserve(32)) return false;
+  auto discard = [this](const String& from, const String& keep) {
+    for (size_t i = 0; i < from.length(); ++i) {
+      if (i < keep.length() && from[i] == keep[i]) continue;
+      const String key = String(from[i]) + i;
+      preferences_.remove(key.c_str());
+    }
+  };
+  // Copy only modified layouts to the inactive slot. No active key is
+  // overwritten before the final base write, even on an out-of-space error.
+  for (size_t i = 0; i < layouts.size(); ++i) {
+    String value;
+    if (!layouts[i]["id"].is<const char*>() || !layouts[i]["elements"].is<JsonArrayConst>() ||
+        serializeJson(layouts[i], value) != measureJson(layouts[i])) {
+      discard(next, slots_);
+      lastStorageError_ = "Layout ongeldig of onvoldoende geheugen.";
+      return false;
+    }
+    const char previous = i < slots_.length() ? slots_[i] : 'b';
+    if (i < slots_.length() && preferences_.getString((String(previous) + i).c_str(), "") == value) {
+      next += previous;
+      continue;
+    }
+    const char target = previous == 'l' ? 'b' : 'l';
+    next += target;
+    const String key = String(target) + i;
+    if (writeNvsString(key.c_str(), value) != ESP_OK) {
+      discard(next, slots_);
+      lastStorageError_ = "Geen ruimte voor de nieuwe layout. Oude configuratie behouden.";
       return false;
     }
   }
-  const uint8_t oldLayoutCount = preferences_.getUChar("lcount", 0);
-  for (uint8_t index = layoutCount; index < oldLayoutCount; ++index) {
-    const String key = String("l") + index;
-    preferences_.remove(key.c_str());
-  }
-  preferences_.putUChar("lcount", layoutCount);
-  preferences_.remove("layouts");
-
-  String fullJson;
-  serializeJson(document, fullJson);
   document.remove("layouts");
-  String baseJson;
-  serializeJson(document, baseJson);
-  const esp_err_t configWriteError = writeNvsString("config", baseJson);
-  if (configWriteError != ESP_OK) {
-    nvs_stats_t stats{};
-    nvs_get_stats(nullptr, &stats);
-    lastStorageError_ = String("NVS-write mislukt voor config (") + esp_err_to_name(configWriteError) + ", " + baseJson.length() +
-                        " bytes; vrije entries " + stats.free_entries + "/" + stats.total_entries + ").";
+  document["_slots"] = next;
+  String base;
+  if (document.overflowed() || serializeJson(document, base) != measureJson(document) ||
+      (preferences_.getString("config", "") != base && writeNvsString("config", base) != ESP_OK)) {
+    discard(next, slots_);
+    lastStorageError_ = "Opslaan van de configuratie mislukt.";
+    deserializeJson(document, fullJson);
     return false;
   }
-
-  configJson_ = fullJson;
+  discard(slots_, next);
+  slots_ = std::move(next);
+  configJson_ = std::move(fullJson);
+  // Best effort compatibility with pre-slot firmware for append-only changes.
+  if (preferences_.getUChar("lcount", 0) != slots_.length()) preferences_.putUChar("lcount", slots_.length());
+  if (preferences_.isKey("layouts")) preferences_.remove("layouts");
   return true;
 }
 
 bool ConfigManager::saveWifi(const String& ssid, const String& password, const String& hostname) {
+  std::lock_guard<std::mutex> lock(mutex_);
   if (ssid.length() > 32 || password.length() > 63 || hostname.length() > 32) return false;
   preferences_.putString("wifi_ssid", ssid);
   preferences_.putString("wifi_pass", password);
@@ -205,18 +241,20 @@ bool ConfigManager::saveWifi(const String& ssid, const String& password, const S
   return true;
 }
 
-String ConfigManager::wifiSsid() { return preferences_.getString("wifi_ssid", ""); }
-String ConfigManager::wifiPassword() { return preferences_.getString("wifi_pass", ""); }
-String ConfigManager::hostname() { return preferences_.getString("hostname", "smartmatrix"); }
+String ConfigManager::wifiSsid() { std::lock_guard<std::mutex> lock(mutex_); return preferences_.getString("wifi_ssid", ""); }
+String ConfigManager::wifiPassword() { std::lock_guard<std::mutex> lock(mutex_); return preferences_.getString("wifi_pass", ""); }
+String ConfigManager::hostname() { std::lock_guard<std::mutex> lock(mutex_); return preferences_.getString("hostname", "smartmatrix"); }
 
 bool ConfigManager::reset() {
+  std::lock_guard<std::mutex> lock(mutex_);
   preferences_.remove("config");
   preferences_.remove("layouts");
-  const uint8_t storedLayoutCount = preferences_.getUChar("lcount", 0);
-  for (uint8_t index = 0; index < storedLayoutCount; ++index) {
-    const String key = String("l") + index;
+  for (size_t index = 0; index < slots_.length(); ++index) {
+    const String key = String(slots_[index]) + index;
     preferences_.remove(key.c_str());
   }
+  slots_ = "";
+  storageHealthy_ = true;
   preferences_.remove("lcount");
   preferences_.remove("wifi_ssid");
   preferences_.remove("wifi_pass");

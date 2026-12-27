@@ -106,25 +106,9 @@ Na de eenmalige dual-slot OTA-migratie via USB kunnen volgende updates via het t
 powershell -ExecutionPolicy Bypass -File .\scripts\migrate-ota-partitions.ps1 -Port COM3
 ```
 
-Daarna bouwt de wrapper de juiste image en uploadt deze via de LAN-OTA-endpoint. Voor firmware:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\upload-network.ps1
-```
-
-Als mDNS niet werkt, geef het IP-adres mee:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\upload-network.ps1 -Host 192.168.0.169
-```
-
-Voor een nieuwe portalbuild plus LittleFS-image:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\upload-network.ps1 -Host smartmatrix.local -Filesystem
-```
-
-Zie [`docs/ota.md`](docs/ota.md) voor voorwaarden en recovery.
+Volg de [beveiligde OTA-procedure](docs/ota.md) voor de sleutel, de
+geteste firmware en het aparte LittleFS-image. Configureer de lokale
+OTA-sleutel vóór de build, ook bij een eerste USB-installatie.
 
 Zonder opgeslagen WiFi-credentials start de controller een tijdelijk access point met een naam zoals `SmartMatrix-99E4`. WiFi-credentials kunnen via `PUT /api/v1/wifi` worden opgeslagen. Na verbinding wordt het configuratie-AP automatisch uitgeschakeld; het komt alleen terug wanneer het thuisnetwerk langere tijd niet bereikbaar is. Na verbinding is de controller bereikbaar via `http://smartmatrix.local` wanneer mDNS door het netwerk wordt ondersteund.
 

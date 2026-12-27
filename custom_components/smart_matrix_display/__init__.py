@@ -152,8 +152,8 @@ ALERT_SCHEMA = _targeted_schema(
 
 EVENT_SCHEMA = _targeted_schema(
     {
-        vol.Required(ATTR_SOURCE): vol.In(("portal", "home_assistant", "p2000", "system", "timer", "weather", "api")),
-        vol.Required(ATTR_EVENT_TYPE): vol.All(cv.string, vol.Length(min=1, max=64)),
+        vol.Optional(ATTR_SOURCE, default="home_assistant"): vol.In(("portal", "home_assistant", "p2000", "system", "timer", "weather", "api")),
+        vol.Optional(ATTR_EVENT_TYPE, default="message"): vol.All(cv.string, vol.Length(min=1, max=64)),
         vol.Optional(ATTR_LAYOUT_ID): cv.string,
         vol.Optional(ATTR_DURATION, default=20): vol.All(vol.Coerce(int), vol.Range(min=1, max=86400)),
         vol.Optional(ATTR_PRIORITY, default=50): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
@@ -221,7 +221,7 @@ async def _call_all(
     errors = [result for result in results if isinstance(result, Exception)]
     if errors:
         raise HomeAssistantError(
-            "One or more Smart Matrix Display devices could not be reached"
+            "Smart Matrix Display: een of meer apparaten hebben de opdracht geweigerd of zijn niet bereikbaar"
         ) from errors[0]
 
 

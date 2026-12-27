@@ -172,3 +172,28 @@ De portal gebruikt uitsluitend `DeviceApi`; `MockDeviceApi` en `Esp32DeviceApi` 
 ## Home Assistant
 
 De optionele HACS-integratie staat in `custom_components/smart_matrix_display/`. Voeg elk display via de config flow toe met IP-adres/hostnaam. De integratie maakt status-entiteiten en de services `smart_matrix_display.send_message`, `smart_matrix_display.send_weather`, `smart_matrix_display.send_p2000`, `smart_matrix_display.clear_display` en `smart_matrix_display.restart` beschikbaar. Zie [`docs/home-assistant.md`](home-assistant.md).
+
+## Runtime event queue v1 (firmware 1.6.0-dev)
+
+`GET /api/v1/capabilities` meldt eventQueue, cancelEvent, heldEvents en
+temporaryPreview. `GET /api/v1/status` voegt event_queue_version,
+active_event_ids, active_event en event_queue toe. Het event-ID blijft gelijk
+wanneer een held event wordt onderbroken en hervat. Status/history bevatten
+metadata, geen volledige event-payloads.
+
+`POST /api/v1/events` ondersteunt optionele id (idempotent zolang actief of
+queued), hold (blijft actief tot cancel/clear/skip), ttl (seconden, standaard
+duration+300), interruptible en resumeAllowed. Queue: 8 wachtenden; FIFO
+bij gelijke prio; alleen hogere prioriteit onderbreekt. Bij overflow vervalt
+een nieuw event met gelijke/lagere prioriteit, of wordt het nieuwste laagste
+event vervangen door een hogere prioriteit. Maximaal 40 historierecords,
+in RAM. Geen event-herstel na reboot.
+
+`POST /api/v1/events/cancel` met {"id":"ha-layout:doorbell"} annuleert
+het actieve of wachtende event met dat ID. `skip` slaat alleen actief over,
+`clear` leegt alles. `POST /api/v1/layouts/show` accepteert layout_id,
+id, duration, priority, hold, payload; activeLayoutId blijft onveranderd.
+Preview-events (source portal, type layout_preview) mogen het tijdelijke
+layoutobject via previewLayout meesturen zonder NVS te wijzigen.
+Geaccepteerde response bevat disposition DISPLAYED, QUEUED of DUPLICATE.
+Eventqueues worden niet gebruikt als primaire alarmvoorziening.

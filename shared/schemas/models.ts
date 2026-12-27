@@ -105,6 +105,10 @@ export interface LayoutModel {
     createdAt?: string;
     updatedAt?: string;
     source?: string;
+    haSwitch?: boolean;
+    haDuration?: number;
+    haPriority?: number;
+    haPayload?: Record<string, unknown>;
   };
 }
 
@@ -122,6 +126,8 @@ export interface DisplayEvent {
   brightnessOverride?: number;
   profileId?: ProfileId;
   payload: Record<string, unknown>;
+  hold?: boolean;
+  previewLayout?: LayoutModel;
 }
 
 export interface EventInput {
@@ -138,6 +144,9 @@ export interface EventInput {
   brightnessOverride?: number;
   profileId?: ProfileId;
   payload?: Record<string, unknown>;
+  hold?: boolean;
+  ttl?: number;
+  previewLayout?: LayoutModel;
 }
 
 export interface EventHistoryEntry {
@@ -210,6 +219,9 @@ export interface DeviceStatus {
   activeLayout?: string;
   profile?: ProfileId;
   queueLength?: number;
+  eventQueueVersion?: number;
+  activeEventIds?: string[];
+  eventQueue?: DisplayEvent[];
   currentEvent?: DisplayEvent;
   activeMessage?: Message;
   weather?: WeatherSnapshot;

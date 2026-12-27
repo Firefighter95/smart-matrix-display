@@ -199,3 +199,62 @@ De integratie gebruikt één config entry per fysieke display. De stabiele devic
 ## Versie-status
 
 De HACS-integratie en de HA-services staan in GitHub. De actuele firmware ondersteunt de weather-snapshot, weerweergave en controle via `/api/v1/weather`; verdere forecast- en alert-layouts kunnen later via hetzelfde contract worden toegevoegd.
+
+## 1.6.0 ontwikkelversie: vaste layouts als schakelaars (nieuwe firmware vereist)
+
+Sla in de layoutbuilder een meldingslayout op. Onder **Home Assistant** kies je
+Automatisch, Schakelaar maken of Niet tonen. Bij Automatisch worden
+`home_assistant`-layouts en statische alert/generic_message-layouts zichtbaar.
+Je kunt elke andere layout expliciet opt-in geven. De HACS-integratie ontdekt
+opgeslagen layouts tijdens de statuspoll (normaal binnen 30 seconden).
+
+- **Duur 0:** aan tot de schakelaar uitgezet wordt (events worden niet
+  hersteld na reboot). Andere duur: automatisch uit zodra het event verlopen is.
+- **Deurbel:** standaard 15 seconden; andere vaste layouts standaard duur 0
+  en prioriteit 60. Pas beide per layout aan.
+- Zet voor belangrijke meldingen een hogere prioriteit. Aan betekent actief
+  of in de wachtrij; de attributen `displaying` en `queued` maken dat onderscheid.
+- Uit annuleert uitsluitend het event van die ene layout. Schakelaars worden
+  automatisch unavailable wanneer de layout niet meer is opgeslagen. De
+  bestaande power switch, services en entity unique IDs blijven gelijk.
+- Schakelaars vereisen event_queue_version=1; oudere firmware toont ze niet.
+
+Voorbeeld van een actie (gebruik de werkelijke entity uit je eigen HA):
+
+```yaml
+action: switch.turn_on
+target:
+  entity_id: switch.matrix_doorbell
+```
+
+Dynamische berichten via de standaard Home Assistant notify-entity:
+
+```yaml
+action: notify.send_message
+target:
+  entity_id: notify.matrix_display
+data:
+  title: "WASMACHINE"
+  message: "De was is klaar"
+```
+
+De notify-entity gebruikt 20 seconden en prioriteit 50. De bestaande
+`smart_matrix_display.send_message` blijft beschikbaar voor eigen duur/kleur.
+Bij `show_event` zijn source en event_type optioneel (defaults home_assistant
+en message). `show_layout` toont een opgeslagen layout tijdelijk; gebruik
+`set_layout` voor de permanente idle-layout. Dit corrigeert de voormalige
+firmware-implementatie waarin show_layout stilzwijgend activeLayoutId wijzigde.
+
+Deze ontwikkelfase is nog niet fysiek gevalideerd. Test switch aan/uit,
+tijdsduur, P2000-onderbreking, notify en herstel van de klok eerst op het eigen
+display. Gebruik Smart Matrix nooit als enige primaire alarmering.
+
+### Sensorwaarde bij inschakelen
+
+Open de integratie en kies opnieuw configureren. Geef onder toegestane sensoren
+per display aan welke sensor- en binary_sensor-entiteiten mogen worden gelezen.
+Vul in de layoutbuilder bij een dynamisch tekstvak dezelfde entiteits-ID in,
+bijvoorbeeld `sensor.temperatuur`. Schakel de layout in als HA-schakelaar en sla op.
+De integratie leest bij inschakelen de tekstwaarde zonder attributen. Bij een
+ontbrekende, niet-toegestane of onbeschikbare sensor verschijnt de ingestelde
+vervangende tekst. Een vastgehouden melding behoudt deze momentopname.
