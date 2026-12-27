@@ -41,5 +41,8 @@ Bij verschil of een ontbrekende herstart stopt de procedure. De twee app-slots
 beschermen de lopende firmware tijdens de upload. Het LittleFS-image heeft
 één partitie. Er is geen automatische rollback bij een mislukte boot.
 Controleer eerst de status en gebruik zo nodig USB-herstel. Gebruik geen
-oude firmware om gewijzigde layouts op te slaan. Oudere software kent de
-nieuwe slots voor gewijzigde layouts niet.
+oude firmware om gewijzigde layouts op te slaan. Vanaf 1.6.4 wordt de
+basisconfiguratie bij een geslaagde save naar binaire NVS-opslag gemigreerd.
+Eerdere firmware kan die basis niet lezen. Gebruik bij herstel firmware 1.6.4
+of nieuwer en de ruwe JSON-back-up. De firmware leest de oude configuratie
+wel. Een downgrade na de migratie vereist een geschikte herstelprocedure.

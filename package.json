@@ -1,7 +1,7 @@
 {
   "name": "smart-matrix-display",
   "private": true,
-  "version": "1.6.3",
+  "version": "1.6.4",
   "workspaces": [
     "portal"
   ],

@@ -52,6 +52,11 @@ Grote JSON-bomen voor configuratie en API gebruiken bij voorkeur PSRAM. Als
 dat niet beschikbaar is, valt de allocator terug op het overige werkgeheugen.
 Zo blijft meer intern RAM over voor WiFi en flashbewerkingen.
 
+Vanaf 1.6.4 staat de basisconfiguratie in een NVS-blob. De firmware leest ook
+het oude tekstformaat en zet dit bij de eerste geslaagde save om. De JSON-
+export en de layoutinhoud blijven gelijk. De blob vermijdt de eis dat de hele
+basisconfiguratie in een aaneengesloten reeks NVS-entries past.
+
 Gewijzigde layouts krijgen een inactief NVS-slot. De basisconfiguratie met de
 slotkeuze wordt als laatste opgeslagen. Een mislukte write houdt de oude
 configuratie actief. Er zijn tests voor oude opslag, volle opslag, wijzigen,

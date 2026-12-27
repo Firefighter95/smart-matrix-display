@@ -16,6 +16,16 @@ esp_err_t writeNvsString(const char* key, const String& value) {
   return error;
 }
 
+esp_err_t writeNvsConfig(const String& value) {
+  nvs_handle_t handle;
+  esp_err_t error = nvs_open("smartmatrix", NVS_READWRITE, &handle);
+  if (error != ESP_OK) return error;
+  error = nvs_set_blob(handle, "cfgblob", value.c_str(), value.length());
+  if (error == ESP_OK) error = nvs_commit(handle);
+  nvs_close(handle);
+  return error;
+}
+
 void mergeJson(JsonVariant destination, JsonVariantConst source) {
   if (source.is<JsonObjectConst>()) {
     if (!destination.is<JsonObject>()) destination.to<JsonObject>();
@@ -32,7 +42,23 @@ void mergeJson(JsonVariant destination, JsonVariantConst source) {
 void ConfigManager::begin() {
   std::lock_guard<std::mutex> lock(mutex_);
   preferences_.begin("smartmatrix", false);
-  configJson_ = preferences_.getString("config", DEFAULT_CONFIG);
+  if (preferences_.isKey("cfgblob")) {
+    const size_t length = preferences_.getBytesLength("cfgblob");
+    auto* bytes = length > 0 && length <= 65536 ?
+        static_cast<char*>(MatrixJsonAllocator::instance()->allocate(length + 1)) : nullptr;
+    if (!bytes || preferences_.getBytes("cfgblob", bytes, length) != length) {
+      MatrixJsonAllocator::instance()->deallocate(bytes);
+      configJson_ = DEFAULT_CONFIG;
+      storageHealthy_ = false;
+      lastStorageError_ = "Basisconfiguratie kon niet worden gelezen.";
+      return;
+    }
+    bytes[length] = '\0';
+    configJson_ = String(bytes);
+    MatrixJsonAllocator::instance()->deallocate(bytes);
+  } else {
+    configJson_ = preferences_.getString("config", DEFAULT_CONFIG);
+  }
   if (configJson_.isEmpty()) configJson_ = DEFAULT_CONFIG;
 
   MatrixJsonDocument document;
@@ -237,7 +263,13 @@ bool ConfigManager::persistDocument(JsonDocument& document) {
   serializeJson(document, base);
   esp_err_t baseError = ESP_OK;
   const bool memoryError = document.overflowed() || base.length() != measureJson(document);
-  if (!memoryError && preferences_.getString("config", "") != base) baseError = writeNvsString("config", base);
+  MatrixJsonDocument previous;
+  deserializeJson(previous, configJson_);
+  previous.remove("layouts");
+  previous["_slots"] = slots_;
+  String previousBase;
+  serializeJson(previous, previousBase);
+  if (!memoryError && (!preferences_.isKey("cfgblob") || previousBase != base)) baseError = writeNvsConfig(base);
   if (memoryError || baseError != ESP_OK) {
     discard(next, slots_);
     nvs_stats_t stats{};
@@ -250,6 +282,9 @@ bool ConfigManager::persistDocument(JsonDocument& document) {
   discard(slots_, next);
   slots_ = std::move(next);
   configJson_ = std::move(fullJson);
+  // The committed blob is now authoritative. Drop the legacy base only after
+  // the new map has been committed, so failed migration retains the old root.
+  if (preferences_.isKey("config")) preferences_.remove("config");
   // Best effort compatibility with pre-slot firmware for append-only changes.
   if (preferences_.getUChar("lcount", 0) != slots_.length()) preferences_.putUChar("lcount", slots_.length());
   if (preferences_.isKey("layouts")) preferences_.remove("layouts");
@@ -272,6 +307,7 @@ String ConfigManager::hostname() { std::lock_guard<std::mutex> lock(mutex_); ret
 bool ConfigManager::reset() {
   std::lock_guard<std::mutex> lock(mutex_);
   preferences_.remove("config");
+  preferences_.remove("cfgblob");
   preferences_.remove("layouts");
   for (size_t index = 0; index < slots_.length(); ++index) {
     const String key = String(slots_[index]) + index;

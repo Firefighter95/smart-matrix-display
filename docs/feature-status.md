@@ -145,3 +145,14 @@ De controller-GPIO-defaults zijn inmiddels officieel geverifieerd tegen de Waves
   layout te wijzigen.
 - Grote configuratiebomen gebruiken bij voorkeur PSRAM. De diagnose vermeldt
   ook vrije NVS-entries, het grootste vrije RAM-blok en de laatste opslagfout.
+
+## NVS-opslag 1.6.4
+
+- De basisconfiguratie gebruikt een NVS-blob, zodat vrije ruimte over meerdere
+  pagina's bruikbaar is. De eerdere JSON-tekst wordt bij de eerste geslaagde
+  save gemigreerd. De export blijft hetzelfde JSON-formaat.
+- De slotkeuze wordt als laatste gecommitteerd. Oude layoutkopieën worden
+  pas verwijderd wanneer ze niet meer door de geldige configuratie worden gebruikt.
+- Hosttests controleren oude configuratie, migratie, een mislukte blobwrite,
+  opnieuw starten en herstel. Firmware ouder dan 1.6.4 kan de nieuwe basis
+  niet lezen. Zie [OTA en herstel](ota.md).

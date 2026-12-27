@@ -65,7 +65,7 @@ const initialStatus: DeviceStatus = {
   wifiRssi: -52,
   uptime: 123456,
   timeSynced: true,
-  firmware: '1.6.3-mock',
+  firmware: '1.6.4-mock',
   resolution: '128x64',
   ip: '192.168.1.82',
   hostname: 'smartmatrix',

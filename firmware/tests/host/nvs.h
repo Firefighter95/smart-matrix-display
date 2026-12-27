@@ -10,6 +10,11 @@ inline int nvs_set_str(int,const char* key,const char* value) {
   store[key]=value;
   return 0;
 }
+inline int nvs_set_blob(int,const char* key,const void* value,size_t length) {
+  if(failKey==key) return 1;
+  store[key]=std::string(static_cast<const char*>(value),length);
+  return 0;
+}
 inline void nvs_close(int) {}
 struct nvs_stats_t { size_t used_entries=0, free_entries=504, total_entries=504; };
 inline int nvs_get_stats(const char*, nvs_stats_t*) {return 0;}

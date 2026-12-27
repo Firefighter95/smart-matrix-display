@@ -26,11 +26,11 @@ int main(int argc, char** argv) {
   assert(!deserializeJson(document,before));
   assert(document["layouts"].size()==std::stoul(store["lcount"]));
   const String add = R"({"id":"fixture","elements":[]})";
-  for (auto key : {std::string("config"), "l"+std::string(store["lcount"])}) {
+  for (auto key : {std::string("cfgblob"), "l"+std::string(store["lcount"])}) {
     failKey=key;
     assert(!app.saveLayout(add));
     assert(!app.lastStorageError().isEmpty());
-    if (key == "config") assert(std::string(app.lastStorageError()).find("MOCK_WRITE_ERROR") != std::string::npos);
+    if (key == "cfgblob") assert(std::string(app.lastStorageError()).find("MOCK_WRITE_ERROR") != std::string::npos);
     assert(app.json()==before && store==legacy);
     ConfigManager retry;
     retry.begin();
@@ -38,6 +38,7 @@ int main(int argc, char** argv) {
   }
   failKey.clear();
   assert(app.saveLayout(add));
+  assert(store.count("cfgblob") && !store.count("config"));
   store["b0"] = "orphan";
   store["b31"] = "orphan";
   ConfigManager reboot;
@@ -50,6 +51,15 @@ int main(int argc, char** argv) {
   replaced.begin();
   assert(replaced.json()==reboot.json());
   assert(replaced.saveJson(R"({"display":{"enabled":false}})"));
+  const auto committedStore = store;
+  const String committedJson = replaced.json();
+  failKey = "cfgblob";
+  assert(!replaced.saveJson(R"({"display":{"enabled":true}})"));
+  assert(store == committedStore && replaced.json() == committedJson);
+  ConfigManager failedBlobWrite;
+  failedBlobWrite.begin();
+  assert(failedBlobWrite.json() == committedJson);
+  failKey.clear();
   assert(replaced.saveJson(before));
   ConfigManager restored;
   restored.begin();
