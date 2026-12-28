@@ -82,3 +82,12 @@ class Authentication(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(result.get("errors", {}).get("base") == "invalid_auth" or result.get("reason") == "wrong_device")
             entries.async_update_entry.assert_not_called()
             entries.async_reload.assert_not_awaited()
+
+    async def test_reauth_accepts_legacy_host_identity_without_replacing_it(self):
+        flow, entry, entries = self.flow()
+        entry.unique_id = "host:matrix.local"
+        with patch("custom_components.smart_matrix_display.config_flow._test_device", AsyncMock(return_value={"device_id": "E499FB01CC9C"})):
+            result = await flow.async_step_reauth_confirm({"token": "new"})
+        self.assertEqual(result["reason"], "reauth_successful")
+        self.assertEqual(entry.unique_id, "host:matrix.local")
+        self.assertEqual(entries.async_update_entry.call_args.kwargs["data"], {**entry.data, "token": "new"})

@@ -205,7 +205,10 @@ class SmartMatrixConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors["base"] = "cannot_connect"
             else:
                 device_id = status.get("device_id")
-                if device_id and entry.unique_id and str(device_id) != entry.unique_id:
+                # Legacy entries may use host:<address> instead of a hardware
+                # identifier. Preserve that existing identity during reauth.
+                stable_id = entry.unique_id
+                if device_id and stable_id and not stable_id.startswith("host:") and str(device_id).casefold() != stable_id.casefold():
                     return self.async_abort(reason="wrong_device")
                 self.hass.config_entries.async_update_entry(entry, data=data)
                 await self.hass.config_entries.async_reload(entry.entry_id)

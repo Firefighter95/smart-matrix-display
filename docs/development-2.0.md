@@ -46,8 +46,7 @@ HA-server voor controle van de automatische HACS-installatie en de entiteiten.
 
 ## Resterende fasen
 
-1. De [API-beveiligingsfase 1.6.5](security.md) invoeren zonder bestaande
-   clients te onderbreken. Verplichte authenticatie pas activeren nadat de
+1. Verplichte [API-authenticatie](security.md) pas activeren nadat de
    eigen HA en overige clients dezelfde sleutel gebruiken. HTTPS en
    versleutelde opslag blijven vervolgwerk.
 2. Gecontroleerd herstel en automatische OTA-rollback onderzoeken. Een echte
@@ -74,8 +73,19 @@ privéwachtwoord; builds zonder dat wachtwoord openen geen onbeveiligd AP.
 
 De portal biedt aanmelding en beveiligingsbeheer, met sleutels uitsluitend in
 tabgeheugen. HACS ondersteunt opnieuw aanmelden na HTTP 401 met behoud van de
-bestaande config entry en entiteiten. De controles omvatten nu 30 Python-tests,
+bestaande config entry en entiteiten, inclusief oudere host-identificaties.
+De controles omvatten nu 31 Python-tests,
 17 portaltests, vier native testgroepen en de echte heraanmeldflow in een
 geïsoleerde HA Core. De bestaande firmware- en hardwarevalidatiebuild blijven
 onderdeel van de controle. Zie [beveiliging](security.md) voor de grenzen en
 de stapsgewijze activering.
+
+Op 28 december 2026 zijn firmware en portal via OTA bijgewerkt en na elke
+herstart gecontroleerd. De zeven opgeslagen layouts en de volledige
+displayconfiguratie bleven gelijk aan de privéback-ups. Op het display zijn
+verkeerd beheer, vreemde Origin en Host, sleutelverificatie en toegang zonder
+sleutel gecontroleerd. De voorbereide sleutel bleef na de portalherstart
+geldig. Verplichte authenticatie staat uit. De opslagproef, live sensorproef
+en stille MP3-proef slaagden opnieuw, met terugkeer naar de weerklok en
+behoud van volume 72. De automatische HACS-installatie in de eigen HA en
+de radioverbinding met het herstelnetwerk zijn niet rechtstreeks bevestigd.
