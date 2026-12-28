@@ -15,6 +15,10 @@ class SmartMatrixApiError(Exception):
     """Raised when a Smart Matrix Display API request fails."""
 
 
+class SmartMatrixAuthError(SmartMatrixApiError):
+    """Raised when the device requires a different API credential."""
+
+
 class SmartMatrixApiClient:
     """Small dependency-free client for the versioned ESP32 REST API."""
 
@@ -58,6 +62,8 @@ class SmartMatrixApiClient:
                 ) as response,
             ):
                 body = await response.json(content_type=None)
+                if response.status == 401:
+                    raise SmartMatrixAuthError("The display requires a valid API token")
                 if response.status >= 400:
                     detail = body.get("error", {}) if isinstance(body, dict) else {}
                     message = (

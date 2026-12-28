@@ -13,7 +13,7 @@ import type {
   Message,
 } from '../../../shared/schemas/models';
 import { createDefaultClockElements } from '../../../shared/schemas/models';
-import type { DeviceApi, MockDeviceApi, MockScenario, WifiInfo, WifiUpdate } from './deviceApi';
+import type { ApiSecurityInfo, DeviceApi, MockDeviceApi, MockScenario, WifiInfo, WifiUpdate } from './deviceApi';
 import { EventEngine } from '../engine/eventEngine';
 import { createDefaultLayouts } from '../engine/layouts';
 import { migrateConfigToV2 } from '../engine/migrations';
@@ -65,7 +65,7 @@ const initialStatus: DeviceStatus = {
   wifiRssi: -52,
   uptime: 123456,
   timeSynced: true,
-  firmware: '1.6.4-mock',
+  firmware: '1.6.5-mock',
   resolution: '128x64',
   ip: '192.168.1.82',
   hostname: 'smartmatrix',
@@ -122,6 +122,12 @@ const readInitialConfig = (): DeviceConfig => {
 
 export class MockDeviceApiImpl implements MockDeviceApi {
   readonly mode = 'mock' as const;
+  async getSecurity(): Promise<ApiSecurityInfo> {
+    return { version: 0, required: false, configured: false, healthy: true, adminConfigured: false, recoveryProtected: false, transport: 'mock' };
+  }
+  async configureSecurity(): Promise<ApiSecurityInfo> { throw new Error('Beveiligingsbeheer vereist een verbonden display.'); }
+  async authenticate() { throw new Error('Een API-sleutel is niet nodig in de simulator.'); }
+  forgetAccessToken() { /* No credentials exist in the simulator. */ }
   private config = readInitialConfig();
   private status = clone(initialStatus);
   private wifi: WifiInfo = {

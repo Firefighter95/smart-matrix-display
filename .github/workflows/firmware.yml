@@ -36,5 +36,11 @@ jobs:
             -Ifirmware/.pio/libdeps/waveshare-esp32-s3-rgb-matrix/ArduinoJson/src \
             firmware/tests/json_memory_test.cpp -o /tmp/json-memory
           /tmp/json-memory
+      - name: Test API security and credential storage
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -Ifirmware/tests/host -Ifirmware/include \
+            -Ifirmware/.pio/libdeps/waveshare-esp32-s3-rgb-matrix/ArduinoJson/src \
+            firmware/tests/security_test.cpp firmware/src/api_security.cpp firmware/src/config_manager.cpp -o /tmp/security
+          /tmp/security
       - name: Build hardware validation firmware
         run: pio run --project-dir firmware -e hardware-validation

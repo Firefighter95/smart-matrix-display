@@ -6,7 +6,7 @@ inline std::map<std::string,String> store;
 inline std::string failKey;
 class Preferences {
  public:
-  void begin(const char*,bool) {}
+  bool begin(const char*,bool) {return true;}
   String getString(const char* key,const char* fallback) {return store.count(key) ? store[key] : String(fallback);}
   size_t getBytesLength(const char* key) {return store.count(key) ? store[key].length() : 0;}
   size_t getBytes(const char* key, void* target, size_t size) {

@@ -1,6 +1,8 @@
 #include "wifi_manager.h"
 #include <WiFi.h>
 #include <ESPmDNS.h>
+#include "security_defaults.h"
+#include <cstring>
 
 void WifiManager::begin(ConfigManager& config) {
   ssid_ = config.wifiSsid();
@@ -62,9 +64,14 @@ void WifiManager::startStation() {
 }
 
 void WifiManager::startAccessPoint() {
-  apMode_ = true;
+  // Never expose provisioning or credentials through an open recovery AP.
+  if (strlen(MATRIX_PROVISIONING_PASSWORD) < 12 || strlen(MATRIX_PROVISIONING_PASSWORD) > 63) {
+    apMode_ = false;
+    fallbackAt_ = millis() + 30000;
+    return;
+  }
   WiFi.mode(WIFI_AP_STA);
-  WiFi.softAP(apSsid_.c_str());
+  apMode_ = WiFi.softAP(apSsid_.c_str(), MATRIX_PROVISIONING_PASSWORD);
 }
 
 void WifiManager::ensureMdns() {

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import type { DeviceStatus, LogEntry } from '../../../shared/schemas/models';
 import type { DeviceApi, WifiInfo } from '../api/deviceApi';
 import { Button, SectionHeading, StatCard, StatusBadge, formatBytes, formatUptime } from '../components/Ui';
+import { SecurityPanel } from '../components/SecurityPanel';
 
 interface Props {
   api: DeviceApi;
@@ -82,6 +83,7 @@ export function SystemPage({ api, status, logs, onReboot, onNotify }: Props) {
   };
 
   return <div className="page-stack">
+    <SecurityPanel api={api} />
     <SectionHeading eyebrow="DEVICE ADMINISTRATION" title="Systeem" description="Firmware, verbinding, logging en onderhoud van de controller." action={<StatusBadge tone={status.online ? 'success' : 'danger'}>{status.online ? 'Healthy' : 'Attention'}</StatusBadge>} />
     <div className="stats-grid stats-grid--system">
       <StatCard label="Firmware" value={status.firmware} detail="ESP32-S3 build" icon="◇" tone="purple" />

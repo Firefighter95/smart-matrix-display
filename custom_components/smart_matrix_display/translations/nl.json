@@ -1,6 +1,13 @@
 {
   "config": {
     "step": {
+      "reauth_confirm": {
+        "title": "API-sleutel opnieuw instellen",
+        "data": {
+          "token": "API-sleutel"
+        },
+        "description": "Voer de API-sleutel van dit display in. Je layouts, entiteiten en overige instellingen blijven behouden."
+      },
       "user": {
         "title": "Smart Matrix Display toevoegen",
         "description": "Vul het lokale IP-adres of de hostnaam van één display in. Herhaal dit voor extra displays.",
@@ -45,9 +52,12 @@
       }
     },
     "error": {
+      "invalid_auth": "De API-sleutel ontbreekt of is ongeldig.",
       "cannot_connect": "Verbinden met het display is mislukt. Controleer IP-adres, poort, WiFi en API-token."
     },
     "abort": {
+      "wrong_device": "Dit is een ander display. De instellingen zijn niet gewijzigd.",
+      "reauth_successful": "De API-sleutel is bijgewerkt.",
       "already_configured": "Dit display is al geconfigureerd.",
       "cannot_connect": "Het display kon niet worden geconfigureerd.",
       "reconfigure_successful": "De displayverbinding is bijgewerkt."

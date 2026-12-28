@@ -32,8 +32,12 @@ async def run(base):
 
         calls = []
         active = []
+        locked = False
+        fixture_token = "a" * 64
 
         async def simulated(self, method, path, payload=None):
+            if locked and self._token != fixture_token:
+                raise api.SmartMatrixAuthError("API token required")
             if path.endswith("/config"):
                 return {
                     "layouts": [
@@ -86,7 +90,7 @@ async def run(base):
             source="user",
             subentries_data=[],
             title="Smart Matrix",
-            unique_id=None,
+            unique_id="test",
         )
         await hass.config_entries.async_add(entry)
         await hass.async_block_till_done()
@@ -155,6 +159,27 @@ async def run(base):
         hass.states.async_set("sensor.matrix_test", "22.0")
         await hass.async_block_till_done()
         assert len(calls) == count
+
+        # Exercise HA's actual reauthentication flow, including a rejected
+        # credential and reload, without changing the existing entity IDs.
+        original_data = dict(entry.data)
+        original_ids = {item.entity_id for item in entities}
+        locked = True
+        coordinator = hass.data["smart_matrix_display"][entry.entry_id]["coordinator"]
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+        progress = hass.config_entries.flow.async_progress_by_handler("smart_matrix_display")
+        flow = next(item for item in progress if item["context"].get("entry_id") == entry.entry_id)
+        rejected = await hass.config_entries.flow.async_configure(flow["flow_id"], {"token": "wrong"})
+        assert rejected["errors"] == {"base": "invalid_auth"}
+        result = await hass.config_entries.flow.async_configure(flow["flow_id"], {"token": fixture_token})
+        assert result["type"] == "abort" and result["reason"] == "reauth_successful"
+        await hass.async_block_till_done()
+        assert entry.state == config_entries.ConfigEntryState.LOADED
+        assert dict(entry.data) == {**original_data, "token": fixture_token}
+        assert {item.entity_id for item in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)} == original_ids
+        print("HA authentication failure, rejected token, reauthentication and unchanged entity IDs OK")
+        count = len(calls)
         await hass.config_entries.async_unload(entry.entry_id)
         hass.states.async_set("sensor.matrix_test", "23.0")
         await hass.async_block_till_done()

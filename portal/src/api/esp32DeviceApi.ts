@@ -1,6 +1,7 @@
 import type { AudioStatus, ClockConfig, DeviceConfig, DeviceDiagnostics, DeviceFault, DeviceStatus, DisplayConfig, DisplayEvent, DisplayProfile, EventHistoryEntry, EventInput, LayoutModel, LogEntry, Message, WeatherSnapshot } from '../../../shared/schemas/models';
 import { createDefaultClockElements } from '../../../shared/schemas/models';
-import type { DeviceApi, WifiInfo, WifiUpdate } from './deviceApi';
+import type { ApiSecurityInfo, DeviceApi, WifiInfo, WifiUpdate } from './deviceApi';
+import { ApiAuthenticationError, validAccessToken } from './auth';
 import { createDefaultLayouts } from '../engine/layouts';
 import { createDefaultProfiles } from '../engine/profiles';
 
@@ -101,15 +102,41 @@ const normalizeConfig = (raw: Partial<DeviceConfig>): DeviceConfig => ({
 
 export class Esp32DeviceApi implements DeviceApi {
   private listeners = new Set<() => void>();
+  private accessToken = '';
 
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
     const response = await fetch(`${baseUrl}${path}`, {
       ...init,
-      headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+      headers: { 'Content-Type': 'application/json', ...(this.accessToken ? { 'X-Smart-Matrix-Token': this.accessToken } : {}), ...(init?.headers ?? {}) },
     });
     const body = (await response.json()) as { data?: T; error?: { message?: string } } & T;
+    if (response.status === 401) throw new ApiAuthenticationError();
     if (!response.ok) throw new Error(body.error?.message || `HTTP ${response.status}`);
     return (body.data ?? body) as T;
+  }
+
+  async getSecurity() { return this.request<ApiSecurityInfo>('/api/v1/security'); }
+  async configureSecurity(input: { required: boolean; token?: string }, adminToken: string) {
+    if (!validAccessToken(adminToken)) throw new Error('Ongeldige beheersleutel.');
+    if (input.token && !validAccessToken(input.token)) throw new Error('Ongeldige API-sleutel.');
+    const info = await this.request<ApiSecurityInfo>('/api/v1/security', {
+      method: 'PUT', body: JSON.stringify(input), headers: { 'X-Smart-Matrix-Admin-Token': adminToken },
+    });
+    if (input.token) this.accessToken = input.token;
+    this.listeners.forEach((listener) => listener());
+    return info;
+  }
+  async authenticate(token: string) {
+    if (!validAccessToken(token)) throw new Error('De API-sleutel bestaat uit 64 kleine hexadecimale tekens.');
+    const previous = this.accessToken;
+    this.accessToken = token;
+    try { await this.request('/api/v1/security/verify'); await this.getStatus(); }
+    catch (error) { this.accessToken = previous; throw error; }
+    this.listeners.forEach((listener) => listener());
+  }
+  forgetAccessToken() {
+    this.accessToken = '';
+    this.listeners.forEach((listener) => listener());
   }
 
   async getStatus() { return normalizeStatus(await this.request<RawRecord>('/api/v1/status')); }

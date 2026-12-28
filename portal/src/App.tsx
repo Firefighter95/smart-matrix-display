@@ -17,6 +17,8 @@ import { LayoutsPage } from './pages/LayoutsPage';
 import { LayoutBuilderPage } from './pages/LayoutBuilderPage';
 import { VoicePage } from './pages/VoicePage';
 import { deriveDeviceFaults } from './status/health';
+import { ApiAuthenticationError } from './api/auth';
+import { AccessPanel } from './components/SecurityPanel';
 
 const fallbackStatus: DeviceStatus = {
   online: false, mode: 'BOOT', brightness: 0, wifiRssi: 0, uptime: 0, timeSynced: false,
@@ -39,15 +41,17 @@ export default function App() {
   const [audio, setAudio] = useState<AudioStatus>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
+  const [locked, setLocked] = useState(false);
   const [toast, setToast] = useState<{ message: string; kind: 'success' | 'error' | 'info' }>();
   const displayStatus: DeviceStatus = { ...status, faults: deriveDeviceFaults(status, error) };
 
   const refresh = useCallback(async () => {
     try {
       const [nextStatus, nextConfig, nextLogs, nextAudio] = await Promise.all([api.getStatus(), api.getConfig(), api.getLogs(), api.getAudioStatus()]);
-      setStatus(nextStatus); setConfig(nextConfig); setLogs(nextLogs); setAudio(nextAudio); setError(undefined);
+      setStatus(nextStatus); setConfig(nextConfig); setLogs(nextLogs); setAudio(nextAudio); setError(undefined); setLocked(false);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Kan apparaat niet bereiken');
+      setLocked(cause instanceof ApiAuthenticationError);
       setStatus((current) => ({ ...current, online: false }));
     } finally { setLoading(false); }
   }, [api]);
@@ -77,7 +81,7 @@ export default function App() {
   const clearMessage = async () => { try { await api.clearDisplay(); await refresh(); notify('Display gewist'); } catch (cause) { notify(cause instanceof Error ? cause.message : 'Actie mislukt', 'error'); } };
   const reboot = async () => { try { await api.reboot(); await refresh(); notify('Device is opnieuw gestart'); } catch (cause) { notify(cause instanceof Error ? cause.message : 'Reboot mislukt', 'error'); } };
 
-  const body = !config ? <div className="loading-panel"><div className="spinner" /><span>{loading ? 'Device laden…' : 'Geen configuratie beschikbaar'}</span></div> : (
+  const body = locked ? <AccessPanel api={api} onUnlock={() => void refresh()} /> : !config ? <div className="loading-panel"><div className="spinner" /><span>{loading ? 'Device laden…' : 'Geen configuratie beschikbaar'}</span></div> : (
     <>
       {error && <div className="error-banner"><span>!</span><div><strong>Verbinding niet beschikbaar</strong><p>{error}. De laatst bekende portalstaat blijft zichtbaar.</p></div><button onClick={() => void refresh()}>Opnieuw</button></div>}
       {page === 'dashboard' && <DashboardPage status={displayStatus} config={config} onNavigate={navigate} onClear={clearMessage} onSendMessage={sendMessage} />}

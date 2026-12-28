@@ -156,3 +156,20 @@ De controller-GPIO-defaults zijn inmiddels officieel geverifieerd tegen de Waves
 - Hosttests controleren oude configuratie, migratie, een mislukte blobwrite,
   opnieuw starten en herstel. Firmware ouder dan 1.6.4 kan de nieuwe basis
   niet lezen. Zie [OTA en herstel](ota.md).
+
+## Beveiligingsfase 1.6.5
+
+- Een afzonderlijke API-sleutel kan eerst worden opgeslagen en geverifieerd,
+  voordat verplichte toegang wordt ingeschakeld. Compatibiliteitsmodus is
+  de standaard. De uitrol wijzigt de bestaande HA-configuratie niet.
+- Alle gewone API-routes hebben dezelfde toegangscontrole; beheer gebruikt
+  de afzonderlijke OTA-beheersleutel. Import en display-reset wijzigen die
+  beveiligingsinstelling niet. Beschadigde opslag wordt niet onbeveiligd.
+- Browser-Origin en de bekende Host worden gecontroleerd. De portal bewaart
+  de sleutel alleen in tabgeheugen. HACS kan na HTTP 401 opnieuw aanmelden,
+  met behoud van entiteits-ID's en instellingen.
+- Het configuratie-AP gebruikt een privéwachtwoord. Zonder lokaal wachtwoord
+  wordt geen open AP gestart. De werkende thuiswifi wordt niet onderbroken
+  om de radioverbinding met het herstelnetwerk te testen.
+- HTTPS, versleutelde opslag en automatische rollback blijven open punten.
+  Zie [beveiliging](security.md) voor activering, herstel en testgrenzen.

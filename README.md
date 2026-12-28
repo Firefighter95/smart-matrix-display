@@ -110,7 +110,7 @@ Volg de [beveiligde OTA-procedure](docs/ota.md) voor de sleutel, de
 geteste firmware en het aparte LittleFS-image. Configureer de lokale
 OTA-sleutel vóór de build, ook bij een eerste USB-installatie.
 
-Zonder opgeslagen WiFi-credentials start de controller een tijdelijk access point met een naam zoals `SmartMatrix-99E4`. WiFi-credentials kunnen via `PUT /api/v1/wifi` worden opgeslagen. Na verbinding wordt het configuratie-AP automatisch uitgeschakeld; het komt alleen terug wanneer het thuisnetwerk langere tijd niet bereikbaar is. Na verbinding is de controller bereikbaar via `http://smartmatrix.local` wanneer mDNS door het netwerk wordt ondersteund.
+Zonder opgeslagen WiFi-credentials start de controller een tijdelijk WPA2-accesspoint met een naam zoals `SmartMatrix-99E4`. Het wachtwoord staat privé in `~/SmartMatrix-backups/provisioning.key`, aangemaakt door `scripts/configure-ota.ps1`. Een build zonder dat wachtwoord opent geen configuratienetwerk. WiFi-credentials kunnen via `PUT /api/v1/wifi` worden opgeslagen. Na verbinding wordt het configuratie-AP automatisch uitgeschakeld; het komt alleen terug wanneer het thuisnetwerk langere tijd niet bereikbaar is. Na verbinding is de controller bereikbaar via `http://smartmatrix.local` wanneer mDNS door het netwerk wordt ondersteund. Zie [API-beveiliging](docs/security.md) voor sleutels en de compatibele overgang van bestaande clients.
 
 ## Hardware
 

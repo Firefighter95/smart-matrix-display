@@ -19,8 +19,13 @@ Gebruik PowerShell 7 op een vertrouwd, afgeschermd LAN. Draai voor de eerste bui
 `$HOME/SmartMatrix-backups/ota.key` en een genegeerde header met de SHA-256-hash.
 Bewaar de sleutel privé. Herhaal deze stap na een nieuwe checkout met dezelfde
 sleutel. Een build zonder header weigert HTTP-OTA en heeft USB nodig voor herstel.
-De losse ArduinoOTA-listener is uitgeschakeld. Het token beveiligt alleen OTA.
-HTTP is onversleuteld. Andere API-routes vereisen nog netwerkisolatie.
+De losse ArduinoOTA-listener is uitgeschakeld. De beheersleutel beveiligt OTA
+en vanaf 1.6.5 ook wijzigingen van API-beveiliging. De gewone API krijgt een
+afzonderlijke sleutel. De uploader leest die desgewenst uit
+`$HOME/SmartMatrix-backups/api.key`, of het opgegeven `-ApiKeyPath`.
+HTTP is onversleuteld. Zie [API-beveiliging en herstelnetwerk](security.md).
+Het configuratiescript maakt ook een afzonderlijk WPA2-wachtwoord voor het
+herstelnetwerk. Bewaar `provisioning.key` samen met de andere privésleutels.
 
 Bouw en test de normale firmware en het portal. Gebruik nooit het image uit
 `hardware-validation` op een geïnstalleerd display. Leg de SHA-256 van de geteste

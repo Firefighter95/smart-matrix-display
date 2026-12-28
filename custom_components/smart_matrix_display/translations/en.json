@@ -1,6 +1,13 @@
 {
   "config": {
     "step": {
+      "reauth_confirm": {
+        "title": "Update API token",
+        "data": {
+          "token": "API token"
+        },
+        "description": "Enter the API token for this display. Layouts, entities and other settings are preserved."
+      },
       "user": {
         "title": "Add Smart Matrix Display",
         "description": "Enter the local IP address or hostname of one display. Repeat this flow for additional displays.",
@@ -45,9 +52,12 @@
       }
     },
     "error": {
+      "invalid_auth": "The API token is missing or invalid.",
       "cannot_connect": "Unable to connect to the display. Check the IP address, port, Wi-Fi and API token."
     },
     "abort": {
+      "wrong_device": "This is a different display. Settings were not changed.",
+      "reauth_successful": "The API token was updated.",
       "already_configured": "This display is already configured.",
       "cannot_connect": "The display could not be configured.",
       "reconfigure_successful": "The display connection was updated."

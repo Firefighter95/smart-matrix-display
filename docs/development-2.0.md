@@ -1,6 +1,6 @@
 # Ontwikkeling richting Smart Matrix Display 2.0
 
-## Gecontroleerd in 1.6.4
+## Gecontroleerde basis tot en met 1.6.4
 
 De ontwikkelpatch is toegepast op de bestaande repository. De bestaande
 HA-domeinnaam en unieke ID's zijn behouden. Opgeslagen layouts, de weerklok,
@@ -46,8 +46,10 @@ HA-server voor controle van de automatische HACS-installatie en de entiteiten.
 
 ## Resterende fasen
 
-1. Volledige API-authenticatie en beveiligde provisioning uitwerken met
-   behoud van bestaande clients. De huidige API gebruikt een vertrouwd LAN.
+1. De [API-beveiligingsfase 1.6.5](security.md) invoeren zonder bestaande
+   clients te onderbreken. Verplichte authenticatie pas activeren nadat de
+   eigen HA en overige clients dezelfde sleutel gebruiken. HTTPS en
+   versleutelde opslag blijven vervolgwerk.
 2. Gecontroleerd herstel en automatische OTA-rollback onderzoeken. Een echte
    stroomonderbreking tijdens flashwrites is nog niet op hardware getest.
 3. De regel- en profieluitvoering op de firmware gelijkmaken aan de simulator.
@@ -60,3 +62,20 @@ De [Assist-blueprint](../blueprints/automation/smart_matrix_display/assist.yaml)
 moet apart als automatisering worden toegevoegd. Zie [OTA en herstel](ota.md)
 voor het nieuwe opslagformaat. Na de migratie vereist herstel firmware 1.6.4
 of nieuwer. De JSON-back-up blijft bruikbaar.
+
+## Beveiligingsfase 1.6.5
+
+De firmware ondersteunt een afzonderlijke API-sleutel, gescheiden beheer,
+een gecontroleerde overgang van compatibiliteit naar verplichte toegang en
+herstel met de OTA-beheersleutel. Configuratie-import kan deze instelling niet
+uitschakelen. Browser-Origin en bekende apparaat-hostnamen worden gecontroleerd
+voordat aanvragen wijzigingen uitvoeren. Het herstelnetwerk vereist een
+privéwachtwoord; builds zonder dat wachtwoord openen geen onbeveiligd AP.
+
+De portal biedt aanmelding en beveiligingsbeheer, met sleutels uitsluitend in
+tabgeheugen. HACS ondersteunt opnieuw aanmelden na HTTP 401 met behoud van de
+bestaande config entry en entiteiten. De controles omvatten nu 30 Python-tests,
+17 portaltests, vier native testgroepen en de echte heraanmeldflow in een
+geïsoleerde HA Core. De bestaande firmware- en hardwarevalidatiebuild blijven
+onderdeel van de controle. Zie [beveiliging](security.md) voor de grenzen en
+de stapsgewijze activering.

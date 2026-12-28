@@ -40,7 +40,7 @@ void HardwareValidation::drawPixel(int16_t x, int16_t y, uint16_t pixelColor) {
 
 void HardwareValidation::printDiagnostics() const {
   Serial.println("Smart Matrix Hardware Validation");
-  Serial.println("Firmware: 1.6.4-hwtest");
+  Serial.println("Firmware: 1.6.5-hwtest");
   Serial.println("Board: Waveshare ESP32-S3-RGB-Matrix");
   Serial.println("MCU: ESP32-S3-WROOM-2 / ESP32-S3-N32R16");
   Serial.println("Panel: MUEN LED MZ-I-P2.5-320x160mm-32S-M");

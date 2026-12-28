@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .api import SmartMatrixApiClient, SmartMatrixApiError
+from .api import SmartMatrixApiClient, SmartMatrixApiError, SmartMatrixAuthError
 from .const import (
     CONF_HOST,
     CONF_NAME,
@@ -43,7 +43,9 @@ def _schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
         vol.Required(
             CONF_PORT, default=defaults.get(CONF_PORT, DEFAULT_PORT)
         ): vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
-        vol.Optional(CONF_TOKEN, default=defaults.get(CONF_TOKEN, "")): str,
+        vol.Optional(CONF_TOKEN, default=defaults.get(CONF_TOKEN, "")): selector.TextSelector(
+            selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+        ),
         vol.Optional(CONF_NAME, default=defaults.get(CONF_NAME, "")): str,
         vol.Optional("layout_sensors", default=defaults.get("layout_sensors", [])): selector.EntitySelector(
             selector.EntitySelectorConfig(domain=["sensor", "binary_sensor"], multiple=True)
@@ -115,6 +117,10 @@ class SmartMatrixConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             try:
                 status = await _test_device(self.hass, user_input)
+            except SmartMatrixAuthError:
+                return self.async_show_form(
+                    step_id="user", data_schema=_schema(user_input), errors={"base": "invalid_auth"}
+                )
             except (TimeoutError, SmartMatrixApiError):
                 return self.async_show_form(
                     step_id="user",
@@ -158,6 +164,10 @@ class SmartMatrixConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             try:
                 await _test_device(self.hass, user_input)
+            except SmartMatrixAuthError:
+                return self.async_show_form(
+                    step_id="reconfigure", data_schema=_schema(user_input), errors={"base": "invalid_auth"}
+                )
             except (TimeoutError, SmartMatrixApiError):
                 return self.async_show_form(
                     step_id="reconfigure",
@@ -172,4 +182,38 @@ class SmartMatrixConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=_schema({**entry.data, CONF_NAME: entry.title}),
+        )
+
+    async def async_step_reauth(self, entry_data: dict[str, Any]) -> dict[str, Any]:
+        """Request a new token without changing layouts or entity identities."""
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
+        if entry is None:
+            return self.async_abort(reason="cannot_connect")
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            data = {**entry.data, CONF_TOKEN: user_input[CONF_TOKEN]}
+            try:
+                status = await _test_device(self.hass, data)
+            except SmartMatrixAuthError:
+                errors["base"] = "invalid_auth"
+            except (TimeoutError, SmartMatrixApiError):
+                errors["base"] = "cannot_connect"
+            else:
+                device_id = status.get("device_id")
+                if device_id and entry.unique_id and str(device_id) != entry.unique_id:
+                    return self.async_abort(reason="wrong_device")
+                self.hass.config_entries.async_update_entry(entry, data=data)
+                await self.hass.config_entries.async_reload(entry.entry_id)
+                return self.async_abort(reason="reauth_successful")
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=vol.Schema({vol.Required(CONF_TOKEN): selector.TextSelector(
+                selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+            )}),
+            errors=errors,
         )

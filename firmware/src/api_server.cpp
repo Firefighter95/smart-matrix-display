@@ -4,11 +4,7 @@
 #include <Update.h>
 #include <esp_ota_ops.h>
 #include <mbedtls/sha256.h>
-#if __has_include("ota_local.h")
-#include "ota_local.h"
-#else
-#define MATRIX_OTA_DIGEST ""
-#endif
+#include "security_defaults.h"
 #include <esp_partition.h>
 #include <nvs.h>
 #include "json_memory.h"
@@ -17,6 +13,28 @@
 
 namespace {
 constexpr size_t MAX_JSON_BODY = 8192;
+
+std::string tokenDigest(const String& key) {
+  if (!ApiAccess::hexDigest(key.c_str())) return {};
+  unsigned char digest[32];
+  if (mbedtls_sha256_ret(reinterpret_cast<const unsigned char*>(key.c_str()), key.length(), digest, 0) != 0) return {};
+  static const char hex[] = "0123456789abcdef";
+  std::string result(64, '0');
+  for (size_t i = 0; i < sizeof(digest); ++i) {
+    result[i * 2] = hex[digest[i] >> 4];
+    result[i * 2 + 1] = hex[digest[i] & 15];
+  }
+  return result;
+}
+
+bool matchesDigest(const String& key, const std::string& expected) {
+  if (!ApiAccess::hexDigest(expected)) return false;
+  const auto actual = tokenDigest(key);
+  if (actual.size() != expected.size()) return false;
+  uint8_t mismatch = 0;
+  for (size_t i = 0; i < expected.size(); ++i) mismatch |= actual[i] ^ expected[i];
+  return mismatch == 0;
+}
 
 void collectJsonBody(AsyncWebServerRequest* request, uint8_t* data, size_t len, size_t index, size_t total) {
   if (total == 0 || total > MAX_JSON_BODY || index + len > total) {
@@ -47,6 +65,54 @@ ApiServer::ApiServer(ConfigManager& config, AudioManager& audio, DisplayManager&
   : config_(config), audio_(audio), display_(display), logs_(logs), wifi_(wifi), time_(time), weather_(weather), message_(message) {}
 
 void ApiServer::begin() {
+  security_.begin();
+  server_.addMiddleware([this](AsyncWebServerRequest* request, ArMiddlewareNext next) {
+    const int access = requestAccess(request);
+    if (access != 200) {
+      ++apiErrors_;
+      request->send(access, "application/json", access == 401
+        ? R"({"ok":false,"error":{"code":"API_AUTH","message":"Een geldige API-sleutel is vereist."}})"
+        : R"({"ok":false,"error":{"code":"API_FORBIDDEN","message":"Deze aanvraag is niet toegestaan."}})");
+    } else next();
+    if (auto* response = request->getResponse()) {
+      response->addHeader("X-Content-Type-Options", "nosniff");
+      response->addHeader("X-Frame-Options", "DENY");
+      response->addHeader("Referrer-Policy", "no-referrer");
+      if (request->url().startsWith("/api/")) response->addHeader("Cache-Control", "no-store");
+    }
+  });
+  // Body callbacks run before server middleware. Deny before allocating JSON
+  // buffers too; OTA separately checks before touching a partition.
+  const auto collectBody = [this](AsyncWebServerRequest* request, uint8_t* data, size_t len, size_t index, size_t total) {
+    if (requestAccess(request) == 200) collectJsonBody(request, data, len, index, total);
+  };
+
+  server_.on(AsyncURIMatcher::exact("/api/v1/security"), HTTP_GET, [this](AsyncWebServerRequest* request) {
+    request->send(200, "application/json", securityJson());
+  });
+  server_.on(AsyncURIMatcher::exact("/api/v1/security/verify"), HTTP_GET, [](AsyncWebServerRequest* request) {
+    request->send(200, "application/json", R"({"ok":true,"verified":true})");
+  });
+  server_.on(AsyncURIMatcher::exact("/api/v1/security"), HTTP_PUT, [this](AsyncWebServerRequest* request) {
+    MatrixJsonDocument document;
+    if (!parseJsonBody(request, document) || !document["required"].is<bool>() ||
+        (!document["token"].isNull() && !document["token"].is<const char*>())) {
+      request->send(400, "application/json", R"({"ok":false,"error":{"code":"INVALID_SECURITY","message":"required en een geldige sleutel zijn nodig."}})");
+      return;
+    }
+    const String token = document["token"] | "";
+    const auto digest = token.isEmpty() ? std::string() : tokenDigest(token);
+    if ((!token.isEmpty() && digest.empty()) || (!security_.state().configured && digest.empty())) {
+      request->send(400, "application/json", R"({"ok":false,"error":{"code":"INVALID_TOKEN","message":"Gebruik een willekeurige sleutel van 64 kleine hexadecimale tekens."}})");
+      return;
+    }
+    if (!security_.configure(digest, document["required"].as<bool>())) {
+      request->send(500, "application/json", R"({"ok":false,"error":{"code":"SECURITY_STORAGE","message":"De beveiligingsinstelling is niet opgeslagen."}})");
+      return;
+    }
+    logs_.add(LogCategory::CONFIG, LogLevel::INFO, "API-beveiligingsinstelling opgeslagen");
+    request->send(200, "application/json", securityJson());
+  }, nullptr, collectBody);
 
   server_.on(AsyncURIMatcher::exact("/api/v1/status"), HTTP_GET, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
@@ -106,7 +172,7 @@ void ApiServer::begin() {
       return;
     }
     request->send(202, "application/json", "{\"ok\":true,\"state\":\"RESPONDING\"}");
-  }, nullptr, collectJsonBody);
+  }, nullptr, collectBody);
   server_.on(AsyncURIMatcher::exact("/api/v1/audio/volume"), HTTP_PUT, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     MatrixJsonDocument document;
@@ -121,7 +187,7 @@ void ApiServer::begin() {
     }
     logs_.add(LogCategory::HOME_ASSISTANT, LogLevel::INFO, String("Speakervolume ingesteld op ") + requested + "%");
     request->send(200, "application/json", audio_.json());
-  }, nullptr, collectJsonBody);
+  }, nullptr, collectBody);
   server_.on(AsyncURIMatcher::exact("/api/v1/wifi"), HTTP_GET, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     MatrixJsonDocument response;
@@ -152,7 +218,7 @@ void ApiServer::begin() {
     wifi_.configure(ssid, password, hostname);
     logs_.add(LogCategory::WIFI, LogLevel::INFO, "WiFi-configuratie opgeslagen");
     request->send(202, "application/json", "{\"ok\":true,\"reconnecting\":true}");
-  }, nullptr, collectJsonBody);
+  }, nullptr, collectBody);
   server_.on(AsyncURIMatcher::exact("/api/v1/config"), HTTP_GET, [this](AsyncWebServerRequest* request) { ++apiRequests_; request->send(200, "application/json", config_.json()); });
   server_.on(AsyncURIMatcher::exact("/api/v1/config"), HTTP_PUT, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
@@ -175,7 +241,7 @@ void ApiServer::begin() {
     if (!message_.active()) display_.setMode((saved["display"]["enabled"] | true) ? DisplayMode::CLOCK : DisplayMode::OFF);
     logs_.add(LogCategory::CONFIG, LogLevel::INFO, "Configuratie opgeslagen");
     request->send(200, "application/json", config_.json());
-  }, nullptr, collectJsonBody);
+  }, nullptr, collectBody);
   server_.on(AsyncURIMatcher::exact("/api/v1/layouts"), HTTP_GET, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     MatrixJsonDocument document;
@@ -220,7 +286,7 @@ void ApiServer::begin() {
     String response;
     serializeJson(layout, response);
     request->send(200, "application/json", response);
-  }, nullptr, collectJsonBody);
+  }, nullptr, collectBody);
   server_.on(AsyncURIMatcher::prefix("/api/v1/layouts/"), HTTP_DELETE, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     const String pathPrefix = "/api/v1/layouts/";
@@ -260,7 +326,7 @@ void ApiServer::begin() {
     if (!message_.active() && display_.mode() != DisplayMode::OFF) display_.setMode(DisplayMode::CLOCK);
     logs_.add(LogCategory::CONFIG, LogLevel::INFO, "Actieve layout gewijzigd");
     request->send(200, "application/json", "{\"ok\":true}");
-  }, nullptr, collectJsonBody);
+  }, nullptr, collectBody);
   server_.on(AsyncURIMatcher::exact("/api/v1/profile"), HTTP_PUT, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     MatrixJsonDocument document;
@@ -278,7 +344,7 @@ void ApiServer::begin() {
     }
     logs_.add(LogCategory::CONFIG, LogLevel::INFO, "Actief profiel gewijzigd");
     request->send(200, "application/json", "{\"ok\":true}");
-  }, nullptr, collectJsonBody);
+  }, nullptr, collectBody);
   server_.on(AsyncURIMatcher::exact("/api/v1/layouts/show"), HTTP_POST, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     MatrixJsonDocument document;
@@ -309,7 +375,7 @@ void ApiServer::begin() {
     }
     logs_.add(LogCategory::EVENT, LogLevel::INFO, "Layout-event ontvangen");
     request->send(202, "application/json", result);
-  }, nullptr, collectJsonBody);
+  }, nullptr, collectBody);
   server_.on(AsyncURIMatcher::exact("/api/v1/message"), HTTP_POST, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     MatrixJsonDocument document;
@@ -326,7 +392,7 @@ void ApiServer::begin() {
     }
     logs_.add(LogCategory::API, LogLevel::INFO, "Message event ontvangen");
     request->send(202, "application/json", result);
-  }, nullptr, collectJsonBody);
+  }, nullptr, collectBody);
   server_.on(AsyncURIMatcher::exact("/api/v1/events"), HTTP_POST, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     MatrixJsonDocument document;
@@ -343,7 +409,7 @@ void ApiServer::begin() {
     }
     logs_.add(LogCategory::EVENT, LogLevel::INFO, "Structured event ontvangen");
     request->send(202, "application/json", result);
-  }, nullptr, collectJsonBody);
+  }, nullptr, collectBody);
   server_.on(AsyncURIMatcher::exact("/api/v1/weather"), HTTP_PUT, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     MatrixJsonDocument document;
@@ -369,7 +435,7 @@ void ApiServer::begin() {
     logs_.add(LogCategory::WEATHER, LogLevel::INFO,
               builderLayout ? "Weather snapshot voor builder opgeslagen" : "Weather snapshot ontvangen");
     request->send(200, "application/json", weatherBody);
-  }, nullptr, collectJsonBody);
+  }, nullptr, collectBody);
   server_.on(AsyncURIMatcher::exact("/api/v1/weather"), HTTP_GET, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     request->send(200, "application/json", weather_.hasSnapshot() ? weather_.snapshotJson() : "{\"available\":false}");
@@ -396,7 +462,7 @@ void ApiServer::begin() {
     display_.setBrightness(static_cast<uint8_t>(brightness));
     logs_.add(LogCategory::DISPLAY_LOG, LogLevel::INFO, "Brightness gewijzigd");
     request->send(200, "application/json", "{\"ok\":true}");
-  }, nullptr, collectJsonBody);
+  }, nullptr, collectBody);
   server_.on(AsyncURIMatcher::exact("/api/v1/power"), HTTP_PUT, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     MatrixJsonDocument document;
@@ -417,7 +483,7 @@ void ApiServer::begin() {
     }
     display_.setMode(enabled ? DisplayMode::CLOCK : DisplayMode::OFF);
     request->send(200, "application/json", enabled ? "{\"ok\":true,\"enabled\":true}" : "{\"ok\":true,\"enabled\":false}");
-  }, nullptr, collectJsonBody);
+  }, nullptr, collectBody);
   server_.on(AsyncURIMatcher::exact("/api/v1/events/skip"), HTTP_POST, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     message_.skip();
@@ -432,7 +498,7 @@ void ApiServer::begin() {
     }
     message_.cancel(document["id"].as<String>());
     request->send(200, "application/json", "{\"ok\":true}");
-  }, nullptr, collectJsonBody);
+  }, nullptr, collectBody);
   server_.on(AsyncURIMatcher::exact("/api/v1/events/history"), HTTP_GET, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     request->send(200, "application/json", message_.historyJson());
@@ -447,7 +513,7 @@ void ApiServer::begin() {
     }
     const bool updated = message_.updateSensors(document["id"].as<String>(), document["values"].as<JsonObjectConst>());
     request->send(200, "application/json", updated ? R"({"ok":true,"updated":true})" : R"({"ok":true,"updated":false})");
-  }, nullptr, collectJsonBody);
+  }, nullptr, collectBody);
   server_.on(AsyncURIMatcher::exact("/api/v1/capabilities"), HTTP_GET, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
     request->send(200, "application/json", "{\"eventQueue\":1,\"cancelEvent\":true,\"heldEvents\":true,\"temporaryPreview\":true,\"liveSensorUpdates\":true}");
@@ -516,20 +582,36 @@ void ApiServer::update() {
   }
 }
 
+int ApiServer::requestAccess(AsyncWebServerRequest* request) const {
+  const String& path = request->url();
+  if (!path.startsWith("/api/")) return 200;
+  if (!ApiAccess::knownHost(request->header("Host").c_str(), wifi_.ip().c_str(), wifi_.hostname().c_str(), wifi_.apMode())) return 403;
+  const auto state = security_.state();
+  const bool management = path == "/api/v1/security" && request->method() != HTTP_GET;
+  const bool tokenValid = state.configured && matchesDigest(request->header("X-Smart-Matrix-Token"), security_.digest());
+  const bool adminValid = management && matchesDigest(request->header("X-Smart-Matrix-Admin-Token"), MATRIX_OTA_DIGEST);
+  return ApiAccess::decision(path.c_str(), request->method() == HTTP_GET,
+    request->header("Origin").c_str(), request->header("Host").c_str(), tokenValid, adminValid, state);
+}
+
+String ApiServer::securityJson() const {
+  const auto state = security_.state();
+  MatrixJsonDocument document;
+  document["version"] = 1;
+  document["required"] = state.required;
+  document["configured"] = state.configured;
+  document["healthy"] = state.healthy;
+  document["adminConfigured"] = strlen(MATRIX_OTA_DIGEST) == 64;
+  document["recoveryProtected"] = strlen(MATRIX_PROVISIONING_PASSWORD) >= 12;
+  document["transport"] = "http";
+  String body;
+  serializeJson(document, body);
+  return body;
+}
+
 namespace {
 bool otaAuthorized(AsyncWebServerRequest* request) {
-  const String& key = request->header("X-Smart-Matrix-Token");
-  const String expected = MATRIX_OTA_DIGEST;
-  if (key.length() != 64 || expected.length() != 64) return false;
-  unsigned char digest[32];
-  if (mbedtls_sha256_ret(reinterpret_cast<const unsigned char*>(key.c_str()), key.length(), digest, 0) != 0) return false;
-  static const char hex[] = "0123456789abcdef";
-  uint8_t mismatch = 0;
-  for (size_t i = 0; i < sizeof(digest); ++i) {
-    mismatch |= expected[i*2] ^ hex[digest[i] >> 4];
-    mismatch |= expected[i*2+1] ^ hex[digest[i] & 15];
-  }
-  return mismatch == 0;
+  return matchesDigest(request->header("X-Smart-Matrix-Token"), MATRIX_OTA_DIGEST);
 }
 }
 
@@ -561,7 +643,7 @@ void ApiServer::registerOta(const char* path, bool filesystem) {
     // All upload callbacks run on the AsyncTCP task. Authenticate before
     // unmounting LittleFS or writing any bytes, and accept one owner only.
     if (index == 0) {
-      if (upload_ || otaRestartAt_ || !otaAuthorized(request) || message_.active()) return;
+      if (upload_ || otaRestartAt_ || requestAccess(request) != 200 || !otaAuthorized(request) || message_.active()) return;
       const auto* part = filesystem
           ? esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_SPIFFS, nullptr)
           : esp_ota_get_next_update_partition(nullptr);

@@ -10,9 +10,10 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import SmartMatrixApiClient, SmartMatrixApiError
+from .api import SmartMatrixApiClient, SmartMatrixApiError, SmartMatrixAuthError
 from .const import DEFAULT_SCAN_INTERVAL, DOMAIN
 from .layout_switches import layout_switches
 
@@ -57,6 +58,8 @@ class SmartMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 return status
             try:
                 status["weather"] = await self.api.async_get_weather()
+            except SmartMatrixAuthError:
+                raise
             except SmartMatrixApiError:
                 # Older firmware may not expose this endpoint yet.
                 status.setdefault("weather", {})
@@ -64,6 +67,8 @@ class SmartMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # versions that do not yet expose the richer runtime status.
             try:
                 config = await self.api.async_get_config()
+            except SmartMatrixAuthError:
+                raise
             except SmartMatrixApiError:
                 config = {"profiles": []}
                 for key in ("layouts", "profiles", "layout_switches"):
@@ -71,6 +76,8 @@ class SmartMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                         status[key] = previous[key]
             try:
                 status["audio"] = await self.api.async_get_audio_status()
+            except SmartMatrixAuthError:
+                raise
             except SmartMatrixApiError:
                 # Keep older firmware compatible with the HACS integration.
                 status.setdefault("audio", {"available": False, "state": "IDLE"})
@@ -89,5 +96,7 @@ class SmartMatrixCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             status.setdefault("profile", config.get("activeProfileId", "normal"))
             self._last_full_poll = monotonic()
             return status
+        except SmartMatrixAuthError as err:
+            raise ConfigEntryAuthFailed("The display requires a valid API token") from err
         except SmartMatrixApiError as err:
             raise UpdateFailed(str(err)) from err

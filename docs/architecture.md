@@ -68,3 +68,11 @@ De app wisselt tussen twee partities. Het LittleFS-image heeft één partitie.
 De uploader bewaart de configuratie, controleert het apparaat-ID en vergelijkt
 na de herstart de configuratie en portalbestanden. Zie [OTA](ota.md) voor de
 procedure en de resterende beperkingen van netwerkbeveiliging en rollback.
+
+Vanaf 1.6.5 bewaart `ApiSecurity` een afzonderlijke verificatiehash en
+verplichtingsvlag in één NVS-blob. Alle gewone API-routes gebruiken dezelfde
+toegangscontrole. De controle staat ook vóór bodybuffers en OTA-writes.
+Sleutelbeheer heeft een afzonderlijke beheerheader en blijft beschikbaar voor
+herstel. De standaard compatibiliteitsmodus behoudt bestaande HA-clients.
+Origin- en Host-controles beschermen browseraanvragen; het herstel-AP heeft
+een lokaal gegenereerd wifiwachtwoord. Zie [beveiliging](security.md).

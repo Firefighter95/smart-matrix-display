@@ -12,6 +12,7 @@
 #include "time_manager.h"
 #include "weather_screen.h"
 #include "message_screen.h"
+#include "api_security.h"
 
 class ApiServer {
 public:
@@ -30,6 +31,9 @@ private:
   WeatherScreen& weather_;
   MessageScreen& message_;
   SystemStatus status_;
+  ApiSecurity security_;
+  int requestAccess(AsyncWebServerRequest* request) const;
+  String securityJson() const;
   std::atomic<uint32_t> otaRestartAt_{0};
   AsyncWebServerRequest* upload_ = nullptr;
   size_t received_ = 0;

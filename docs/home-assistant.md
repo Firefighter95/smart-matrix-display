@@ -190,7 +190,14 @@ De exacte entity-ID en attribuutnamen kunnen per P2000-integratie verschillen. C
 
 ## API-token
 
-De config flow accepteert een optionele token en stuurt die als `X-Smart-Matrix-Token`. De ESP32-firmware krijgt hiervoor in de productie-fase een configureerbare tokencontrole. Gebruik geen Home Assistant long-lived access token op de ESP32.
+De config flow accepteert een API-sleutel en stuurt die als
+`X-Smart-Matrix-Token`. Vanaf firmware 1.6.5 kan deze sleutel verplicht worden.
+De standaard compatibiliteitsmodus houdt bestaande koppelingen werkend.
+Stel eerst dezelfde displaysleutel in via **Opnieuw configureren** en zet
+daarna pas de verplichting aan op het display. Bij een HTTP 401 vraagt HACS
+om opnieuw aanmelden. Die flow behoudt dezelfde entiteiten, sensorselecties
+en weerinstellingen. Gebruik geen Home Assistant long-lived access token op
+de ESP32. Zie [API-beveiliging en herstel](security.md).
 
 ## Meerdere displays
 

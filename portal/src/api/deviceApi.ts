@@ -30,6 +30,10 @@ export interface WifiUpdate {
 }
 
 export interface DeviceApi {
+  getSecurity(): Promise<ApiSecurityInfo>;
+  configureSecurity(input: { required: boolean; token?: string }, adminToken: string): Promise<ApiSecurityInfo>;
+  authenticate(token: string): Promise<void>;
+  forgetAccessToken(): void;
   getStatus(): Promise<DeviceStatus>;
   getAudioStatus(): Promise<AudioStatus>;
   startAssist(): Promise<AudioStatus>;
@@ -54,6 +58,16 @@ export interface DeviceApi {
   updateProfile(profile: DisplayProfile): Promise<DisplayProfile>;
   getDiagnostics(): Promise<DeviceDiagnostics>;
   subscribe(listener: () => void): () => void;
+}
+
+export interface ApiSecurityInfo {
+  version: number;
+  required: boolean;
+  configured: boolean;
+  healthy: boolean;
+  adminConfigured: boolean;
+  recoveryProtected: boolean;
+  transport: string;
 }
 
 export interface MockDeviceApi extends DeviceApi {
