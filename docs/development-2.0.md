@@ -89,3 +89,19 @@ geldig. Verplichte authenticatie staat uit. De opslagproef, live sensorproef
 en stille MP3-proef slaagden opnieuw, met terugkeer naar de weerklok en
 behoud van volume 72. De automatische HACS-installatie in de eigen HA en
 de radioverbinding met het herstelnetwerk zijn niet rechtstreeks bevestigd.
+
+## Reparatie layoutopslag 1.6.6
+
+De P2000-layouts liepen tegen de paginabeperking van NVS-strings aan. Gewijzigde
+layouts gebruiken nu geverifieerde blobbanken met een slotmap die als laatste
+wordt gecommitteerd. De oude stringbanken blijven leesbaar en ongewijzigde
+layouts worden niet herschreven. Zie [layoutopslag](layout-storage.md).
+
+De firmware en de twee gevraagde P1/P2-wijzigingen zijn op 30 december 2026
+uitgerold. Na een gecontroleerde herstart is de volledige configuratie
+vergeleken, met behoud van teksten, dynamische gegevens, de andere vijf
+layouts, beveiligingsinstellingen en volume. Alleen de gevraagde achtergrond
+en randen verschillen. De nieuwe opslag is permanent bevestigd. Herstarts
+wachten op actieve meldingen en audio. Herstel van bloblayouts vereist nu
+firmware 1.6.6 of nieuwer. HACS en de bestaande portal zijn hierbij niet
+opnieuw geïnstalleerd.

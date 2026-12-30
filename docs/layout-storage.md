@@ -55,3 +55,21 @@ Zodra een layout naar een blobbank is geschreven, is firmware 1.6.6 of nieuwer
 nodig om deze te lezen. Gebruik de JSON-back-up met deze firmware voor herstel.
 Een oudere firmware kan de nieuwe layoutbanken niet lezen. HACS-code en
 Home Assistant-instellingen hoeven voor deze opslagwijziging niet te veranderen.
+
+## Controle op het display
+
+Op 30 december 2026 is het geteste firmware-image 1.6.6 via OTA geïnstalleerd
+na een nieuwe back-up en controle op meldingen en audio. Na de firmwareboot
+kwam de volledige configuratie overeen met de back-up. De twee P2000-layouts
+zijn daarna afzonderlijk via hun layout-API aangepast.
+
+Na een extra herstart op een vrij moment kwamen beide layouts met de juiste
+instellingen terug uit de permanente opslag: zwart, rand op `(1,1)`, formaat
+`126×62`, dikte `2`, P1 rood `#FF0000` en P2 oranje `#FF8C00`. De vergelijking
+van de volledige configuratie bevestigde dat alle overige layoutinhoud,
+teksten, bindings en instellingen gelijk bleven. De diagnose meldde opslagversie
+3 zonder opslagfout, met 211 vrije NVS-entries. API-sleutelverificatie en
+toegang voor bestaande clients bleven werken. Volume 72 bleef behouden.
+
+Er is geen testalarmering gestart of actieve melding gewist. De bestaande
+webportal en HACS-code zijn voor deze reparatie niet bijgewerkt.
