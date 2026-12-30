@@ -18,13 +18,18 @@ describe('layout and variable contracts', () => {
     expect(createDefaultLayouts().every((layout) => validateLayout(layout).length === 0)).toBe(true);
   });
 
-  it('uses a three-pixel border for P2000 alert layouts', () => {
+  it('uses black P1/P2 layouts with inset two-pixel borders and preserves the generic border', () => {
     const layouts = createDefaultLayouts();
     for (const id of ['p2000-fire-p1', 'p2000-fire-p2', 'p2000-generic']) {
       const layout = layouts.find((item) => item.id === id);
       const border = layout?.elements.find((item) => item.id === 'border');
-      expect(border?.properties?.strokeWidth).toBe(3);
-      expect(border && { x: border.x, y: border.y, width: border.width, height: border.height }).toEqual({ x: 4, y: 4, width: 120, height: 56 });
+      const fire = id !== 'p2000-generic';
+      expect(border?.properties?.strokeWidth).toBe(fire ? 2 : 3);
+      expect(border && { x: border.x, y: border.y, width: border.width, height: border.height }).toEqual(fire ? { x: 1, y: 1, width: 126, height: 62 } : { x: 4, y: 4, width: 120, height: 56 });
+      if (fire) {
+        expect(layout?.elements.find((item) => item.id === 'background')?.backgroundColor).toBe('#000000');
+        expect(border?.color).toBe(id === 'p2000-fire-p1' ? '#FF0000' : '#FF8C00');
+      }
       expect(layout?.elements.filter((item) => item.type === 'dynamic_text').every((item) => item.x >= 7 && item.y >= 7 && item.x + item.width <= 121 && item.y + item.height <= 57)).toBe(true);
     }
   });

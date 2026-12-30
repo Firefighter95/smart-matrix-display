@@ -21,9 +21,12 @@ De bestaande `ClockConfig.elements` worden door `migrateClockToLayout()` naar ee
 De firmware bevat drie compacte P2000-layouts die direct via de API en de
 HACS-service `smart_matrix_display.show_event` gebruikt kunnen worden:
 
-- `p2000-fire-p1`: donkerrode achtergrond en rode rand;
-- `p2000-fire-p2`: donkere oranje achtergrond en oranje rand;
+- `p2000-fire-p1`: zwarte achtergrond (`#000000`) en rode rand (`#FF0000`);
+- `p2000-fire-p2`: zwarte achtergrond (`#000000`) en oranje rand (`#FF8C00`);
 - `p2000-generic`: donkere cyaan achtergrond en cyaan rand.
+
+De P1- en P2-rand staat op `x=1`, `y=1`, is `126×62` pixels groot en
+`2` pixels dik. De tekstregels en dynamische gegevens blijven ongewijzigd.
 
 De brandweer-layout toont geen overbodige disciplinekop. De gegevens worden
 verdeeld over vaste matrixregels: prioriteit, incidentsoort, gespreksgroep,

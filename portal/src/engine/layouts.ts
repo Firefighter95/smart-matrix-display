@@ -32,7 +32,7 @@ const layout = (id: string, name: string, category: LayoutCategory, elements: La
 
 const p2000FireLayout = (id: string, name: string, accent: string, backgroundColor: string, description: string): LayoutModel => layout(id, name, 'p2000', [
   element({ id: 'background', type: 'filled_rectangle', x: 0, y: 0, width: 128, height: 64, backgroundColor }),
-  element({ id: 'border', type: 'rectangle', x: 4, y: 4, width: 120, height: 56, color: accent, properties: { strokeWidth: 3 } }),
+  element({ id: 'border', type: 'rectangle', x: 1, y: 1, width: 126, height: 62, color: accent, properties: { strokeWidth: 2 } }),
   element({ id: 'priority', type: 'dynamic_text', x: 7, y: 7, width: 114, height: 8, text: '{{priority}}', align: 'center', color: accent, dataSource: { type: 'p2000', path: 'priority' } }),
   element({ id: 'incident', type: 'dynamic_text', x: 7, y: 15, width: 114, height: 8, text: '{{incidentType}}', align: 'center', color: '#F4F7FF', dataSource: { type: 'p2000', path: 'incidentType' } }),
   element({ id: 'group', type: 'dynamic_text', x: 7, y: 23, width: 114, height: 8, text: '{{group}}', align: 'center', color: accent, dataSource: { type: 'p2000', path: 'group' } }),
@@ -97,8 +97,8 @@ export const createDefaultLayouts = (): LayoutModel[] => [
     element({ id: 'place', type: 'dynamic_text', x: 2, y: 42, width: 124, height: 8, text: '{{place}}', align: 'center', color: '#F4F7FF', dataSource: { type: 'p2000', path: 'place' } }),
     element({ id: 'vehicles', type: 'dynamic_text', x: 2, y: 52, width: 124, height: 8, text: '{{vehicleNumbers}}', align: 'center', color: '#FF7070', dataSource: { type: 'p2000', path: 'vehicleNumbers' } }),
   ], 'P2000-brandweerweergave met prioriteit, incident, gespreksgroep, locatie en voertuigen.'),
-  p2000FireLayout('p2000-fire-p1', 'P1 Brandweer', '#FF0000', '#260000', 'P1 met incidentsoort, gespreksgroep, locatie en voertuignummers.'),
-  p2000FireLayout('p2000-fire-p2', 'P2 Brandweer', '#FF8C00', '#211300', 'P2 met incidentsoort, gespreksgroep, locatie en voertuignummers.'),
+  p2000FireLayout('p2000-fire-p1', 'P1 Brandweer', '#FF0000', '#000000', 'P1 met incidentsoort, gespreksgroep, locatie en voertuignummers.'),
+  p2000FireLayout('p2000-fire-p2', 'P2 Brandweer', '#FF8C00', '#000000', 'P2 met incidentsoort, gespreksgroep, locatie en voertuignummers.'),
   layout('p2000-ambulance', 'P2000 Ambulance', 'p2000', [
     element({ id: 'title', type: 'text', x: 0, y: 3, width: 128, height: 12, text: 'AMBULANCE', scale: 2, align: 'center', color: '#F2B866' }),
     element({ id: 'place', type: 'dynamic_text', x: 0, y: 23, width: 128, height: 9, text: '{{place}}', align: 'center', color: '#F4F7FF', dataSource: { type: 'p2000', path: 'place' } }),
