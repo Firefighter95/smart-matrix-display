@@ -48,6 +48,15 @@ beschermen de lopende firmware tijdens de upload. Het LittleFS-image heeft
 Controleer eerst de status en gebruik zo nodig USB-herstel. Gebruik geen
 oude firmware om gewijzigde layouts op te slaan. Vanaf 1.6.4 wordt de
 basisconfiguratie bij een geslaagde save naar binaire NVS-opslag gemigreerd.
-Eerdere firmware kan die basis niet lezen. Gebruik bij herstel firmware 1.6.4
-of nieuwer en de ruwe JSON-back-up. De firmware leest de oude configuratie
-wel. Een downgrade na de migratie vereist een geschikte herstelprocedure.
+Eerdere firmware kan die basis niet lezen. Vanaf 1.6.6 worden ook gewijzigde
+layouts als NVS-blobs opgeslagen. Gebruik bij herstel firmware 1.6.6 of nieuwer
+en de ruwe JSON-back-up zodra deze layoutopslag is gebruikt. De nieuwe firmware
+leest de oude configuratie en layoutstrings wel. Een downgrade na de migratie
+vereist een geschikte herstelprocedure. Zie [layoutopslag](layout-storage.md).
+
+Een herstart wordt geweigerd tijdens een actieve melding. Als een melding
+binnenkomt nadat een herstart is gepland, stelt de firmware die herstart uit
+tot de meldingen zijn afgehandeld. Actieve audio-uitvoer en microfooncapture
+houden een herstart en het starten van een OTA-upload ook tegen.
+Controleer vóór elke upload ook zelf de
+actieve melding en wachtrij; de uploader doet dat voordat hij begint.

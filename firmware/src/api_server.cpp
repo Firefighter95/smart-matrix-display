@@ -8,6 +8,7 @@
 #include <esp_partition.h>
 #include <nvs.h>
 #include "json_memory.h"
+#include "restart_guard.h"
 #include <cstdlib>
 #include <cstring>
 
@@ -540,7 +541,7 @@ void ApiServer::begin() {
       doc["nvsTotalEntries"] = storage.total_entries;
     }
     doc["storageError"] = config_.lastStorageError();
-    doc["configStorageVersion"] = 2;
+    doc["configStorageVersion"] = 3;
     doc["nvsLayoutKeysCollected"] = config_.collectedLayoutKeys();
     doc["wifiRssi"] = wifi_.rssi();
     doc["apiRequests"] = apiRequests_.load();
@@ -557,6 +558,10 @@ void ApiServer::begin() {
   server_.on(AsyncURIMatcher::exact("/api/v1/logs"), HTTP_GET, [this](AsyncWebServerRequest* request) { ++apiRequests_; request->send(200, "application/json", logs_.toJson()); });
   server_.on(AsyncURIMatcher::exact("/api/v1/restart"), HTTP_POST, [this](AsyncWebServerRequest* request) {
     ++apiRequests_;
+    if (message_.active() || audio_.playbackActive() || audio_.captureActive()) {
+      request->send(409, "application/json", R"({"ok":false,"error":{"code":"ACTIVE_EVENT","message":"Geen herstart tijdens een melding."}})");
+      return;
+    }
     request->send(202, "application/json", "{\"ok\":true,\"restarting\":true}");
     otaRestartAt_ = millis() + 1000;
   });
@@ -576,7 +581,7 @@ void ApiServer::begin() {
 }
 
 void ApiServer::update() {
-  if (otaRestartAt_ != 0 && static_cast<int32_t>(millis() - otaRestartAt_) >= 0) {
+  if (matrix::restartDue(millis(), otaRestartAt_.load(), message_.active() || audio_.playbackActive() || audio_.captureActive())) {
     otaRestartAt_ = 0;
     ESP.restart();
   }
@@ -643,7 +648,7 @@ void ApiServer::registerOta(const char* path, bool filesystem) {
     // All upload callbacks run on the AsyncTCP task. Authenticate before
     // unmounting LittleFS or writing any bytes, and accept one owner only.
     if (index == 0) {
-      if (upload_ || otaRestartAt_ || requestAccess(request) != 200 || !otaAuthorized(request) || message_.active()) return;
+      if (upload_ || otaRestartAt_ || requestAccess(request) != 200 || !otaAuthorized(request) || message_.active() || audio_.playbackActive() || audio_.captureActive()) return;
       const auto* part = filesystem
           ? esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_SPIFFS, nullptr)
           : esp_ota_get_next_update_partition(nullptr);

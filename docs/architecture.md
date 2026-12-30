@@ -63,6 +63,12 @@ configuratie actief. Er zijn tests voor oude opslag, volle opslag, wijzigen,
 herstart en herstel. Een echte stroomonderbreking tijdens een flashwrite is
 niet gesimuleerd op het fysieke display.
 
+Vanaf firmware 1.6.6 gebruiken gewijzigde layouts de binaire banken `x`/`y`.
+De oude stringbanken `l`/`b` blijven leesbaar en worden voor ongewijzigde
+layouts behouden. De nieuwe kopie wordt teruggelezen vóór de slotmap wordt
+gecommitteerd. Oude actieve kopieën worden pas na die commit verwijderd.
+Zie [layoutopslag](layout-storage.md) voor de fragmentatiefout en herstel.
+
 HTTP-OTA controleert een lokaal ingestelde sleutel en de exacte bestandsgrootte.
 De app wisselt tussen twee partities. Het LittleFS-image heeft één partitie.
 De uploader bewaart de configuratie, controleert het apparaat-ID en vergelijkt

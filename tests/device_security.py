@@ -13,7 +13,7 @@ import urllib.error
 import urllib.request
 
 
-def run(host, device_id, admin_path, api_path, stage):
+def run(host, device_id, admin_path, api_path, stage, firmware):
     base = f"http://{host}/api/v1"
 
     def request(path, method="GET", data=None, headers=None, expected=200):
@@ -35,7 +35,7 @@ def run(host, device_id, admin_path, api_path, stage):
 
     before = request("/status")
     assert before["online"] and before["device_id"] == device_id
-    assert before["firmware"] == "1.6.5-dev+security"
+    assert before["firmware"] == firmware
     assert before["mode"] == "CLOCK" and not before["active_event_ids"]
     config = request("/config")
     initial = request("/security")
@@ -90,5 +90,6 @@ if __name__ == "__main__":
     parser.add_argument("--admin-key", type=pathlib.Path, required=True)
     parser.add_argument("--api-key", type=pathlib.Path, required=True)
     parser.add_argument("--stage-key", action="store_true")
+    parser.add_argument("--firmware", default="1.6.5-dev+security")
     args = parser.parse_args()
-    run(args.host, args.device_id, args.admin_key, args.api_key, args.stage_key)
+    run(args.host, args.device_id, args.admin_key, args.api_key, args.stage_key, args.firmware)
